@@ -1,10 +1,9 @@
 /**
- * Client-Side Photo -> Clean Pixel Art Converter
- * Pipeline:
- * 1. Dominant-color cell resampling (no blurry bilinear averaging)
- * 2. Perceptual OKLab k-means++ quantization (6-10 colors, zero dithering)
- * 3. Minimum pairwise OKLab contrast merge (deltaE >= 0.08) so shades stay distinct
- * 4. 3x3 majority filter + small connected-component island despeckling (zero confetti!)
+ * Client-Side Portrait-Preserving Photo -> Clean Jewel Mosaic Converter (Lumiya v1.1)
+ * - Grid presets: 20x20, 28x28, 36x36 | Colors: 8, 10, 12
+ * - Supports interactive finger pan (cropX, cropY) + zoom framing
+ * - Removes destructive 3x3 majority filter so eyes, brows, and facial contours remain recognizable
+ * - Edge-aware contrast enhancement & perceptual OKLab k-means++ quantization
  */
 
 function srgbToLinear(c) {
@@ -57,70 +56,158 @@ function labDistSq(a, b) {
   return d0 * d0 + d1 * d1 + d2 * d2;
 }
 
+function clamp255(v) {
+  return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+}
+
 /**
- * Converts an HTMLImageElement / ImageBitmap into a clean, cluster-ready Lumiya level.
+ * Computes source crop rectangle from user pan/zoom state.
+ * cropX, cropY in [-1, 1] represent pan shift relative to available slack;
+ * zoom >= 1 zooms into the center/panned frame.
  */
-export function convertPhotoToLevel(img, { gridSize = 18, colorCount = 7, title = 'Моя мозаика' } = {}) {
-  // Center-crop square from source image
+export function computeCropRect(srcW, srcH, zoom = 1, panX = 0, panY = 0) {
+  const safeZoom = Math.max(1, Math.min(3.5, zoom));
+  const baseSide = Math.min(srcW, srcH);
+  const cropSide = baseSide / safeZoom;
+
+  const maxOffsetX = Math.max(0, (srcW - cropSide) / 2);
+  const maxOffsetY = Math.max(0, (srcH - cropSide) / 2);
+
+  const cx = srcW / 2 - panX * maxOffsetX;
+  const cy = srcH / 2 - panY * maxOffsetY;
+
+  const sx = Math.max(0, Math.min(srcW - cropSide, cx - cropSide / 2));
+  const sy = Math.max(0, Math.min(srcH - cropSide, cy - cropSide / 2));
+
+  return { sx, sy, side: cropSide };
+}
+
+/**
+ * Converts an HTMLImageElement into a recognizable, edge-preserving jewel mosaic level.
+ */
+export function convertPhotoToLevel(
+  img,
+  { gridSize = 28, colorCount = 10, zoom = 1, panX = 0, panY = 0, title = 'Моя мозаика' } = {}
+) {
   const srcW = img.naturalWidth || img.width;
   const srcH = img.naturalHeight || img.height;
-  const side = Math.min(srcW, srcH);
-  const sx = Math.floor((srcW - side) / 2);
-  const sy = Math.floor((srcH - side) / 2);
+  const { sx, sy, side } = computeCropRect(srcW, srcH, zoom, panX, panY);
 
-  // Sample at 4x target grid resolution for dominant-color cell resampling
-  const sampleDim = gridSize * 4;
+  // Sample at 2x grid resolution for crisp feature preservation without over-blurring
+  const sampleDim = gridSize * 2;
   const tmpCanvas = document.createElement('canvas');
   tmpCanvas.width = sampleDim;
   tmpCanvas.height = sampleDim;
   const ctx = tmpCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, sx, sy, side, side, 0, 0, sampleDim, sampleDim);
-  const imgData = ctx.getImageData(0, 0, sampleDim, sampleDim).data;
+  const raw = ctx.getImageData(0, 0, sampleDim, sampleDim).data;
 
-  // Step 1: Dominant-color cell resampling (mode of 4x4 block in coarse 5-bit RGB buckets)
-  const cellLabs = [];
+  // Step 1: Edge-preserving 2x2 cell resampling with gentle contrast & saturation boost
+  const cellRgb = [];
   for (let gr = 0; gr < gridSize; gr++) {
     for (let gc = 0; gc < gridSize; gc++) {
-      const buckets = new Map();
-      let bestKey = 0;
-      let bestCount = -1;
-      for (let dr = 0; dr < 4; dr++) {
-        for (let dc = 0; dc < 4; dc++) {
-          const py = gr * 4 + dr;
-          const px = gc * 4 + dc;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let minLum = 255;
+      let maxLum = 0;
+      let darkPx = [0, 0, 0];
+
+      for (let dr = 0; dr < 2; dr++) {
+        for (let dc = 0; dc < 2; dc++) {
+          const py = gr * 2 + dr;
+          const px = gc * 2 + dc;
           const off = (py * sampleDim + px) * 4;
-          const r = imgData[off];
-          const g = imgData[off + 1];
-          const b = imgData[off + 2];
-          const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
-          let entry = buckets.get(key);
-          if (!entry) {
-            entry = { count: 0, r: 0, g: 0, b: 0 };
-            buckets.set(key, entry);
+          const r = raw[off];
+          const g = raw[off + 1];
+          const b = raw[off + 2];
+          sumR += r;
+          sumG += g;
+          sumB += b;
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (lum < minLum) {
+            minLum = lum;
+            darkPx = [r, g, b];
           }
-          entry.count++;
-          entry.r += r;
-          entry.g += g;
-          entry.b += b;
-          if (entry.count > bestCount) {
-            bestCount = entry.count;
-            bestKey = key;
-          }
+          if (lum > maxLum) maxLum = lum;
         }
       }
-      const win = buckets.get(bestKey);
-      cellLabs.push(rgbToOklab(win.r / win.count, win.g / win.count, win.b / win.count));
+
+      let r = sumR * 0.25;
+      let g = sumG * 0.25;
+      let b = sumB * 0.25;
+
+      // Preserve sharp dark contours (eyes, lashes, hairlines) when a 2x2 cell straddles a strong edge
+      if (maxLum - minLum > 62 && minLum < 95) {
+        r = r * 0.45 + darkPx[0] * 0.55;
+        g = g * 0.45 + darkPx[1] * 0.55;
+        b = b * 0.45 + darkPx[2] * 0.55;
+      }
+
+      // Gentle contrast & vibrance lift so skin/hair/eyes don't wash into monochrome
+      const avg = (r + g + b) / 3;
+      const satBoost = 1.14;
+      r = avg + (r - avg) * satBoost;
+      g = avg + (g - avg) * satBoost;
+      b = avg + (b - avg) * satBoost;
+
+      const contrast = 1.1;
+      r = clamp255((r - 128) * contrast + 128);
+      g = clamp255((g - 128) * contrast + 128);
+      b = clamp255((b - 128) * contrast + 128);
+
+      cellRgb.push([r, g, b]);
     }
   }
 
-  // Free temporary canvas
   tmpCanvas.width = 0;
   tmpCanvas.height = 0;
 
-  // Step 2: Deterministic k-means++ in OKLab
-  const K = Math.max(4, Math.min(10, colorCount));
+  // Mild 3x3 unsharp mask on luminance to keep facial features crisp
+  const cellLabs = [];
+  for (let r = 0; r < gridSize; r++) {
+    for (let c = 0; c < gridSize; c++) {
+      const idx = r * gridSize + c;
+      const cur = cellRgb[idx];
+      let nR = 0;
+      let nG = 0;
+      let nB = 0;
+      let nCnt = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr;
+          const nc = c + dc;
+          if (nr < 0 || nr >= gridSize || nc < 0 || nc >= gridSize) continue;
+          const nb = cellRgb[nr * gridSize + nc];
+          nR += nb[0];
+          nG += nb[1];
+          nB += nb[2];
+          nCnt++;
+        }
+      }
+      const amt = 0.22;
+      const sr = clamp255(cur[0] + (cur[0] - nR / nCnt) * amt);
+      const sg = clamp255(cur[1] + (cur[1] - nG / nCnt) * amt);
+      const sb = clamp255(cur[2] + (cur[2] - nB / nCnt) * amt);
+      cellLabs.push(rgbToOklab(sr, sg, sb));
+    }
+  }
+
+  // Step 2: Deterministic k-means++ in perceptual OKLab (8..12 colors)
+  const K = Math.max(6, Math.min(12, colorCount));
   const N = cellLabs.length;
-  const centroids = [cellLabs[Math.floor(N / 2)].slice()];
+  // Seed first centroid with darkest high-signal pixel (preserves eyes/outlines)
+  let darkestIdx = 0;
+  let minL = 2;
+  for (let i = 0; i < N; i++) {
+    if (cellLabs[i][0] < minL) {
+      minL = cellLabs[i][0];
+      darkestIdx = i;
+    }
+  }
+  const centroids = [cellLabs[darkestIdx].slice()];
 
   while (centroids.length < K) {
     let farthestIdx = 0;
@@ -140,7 +227,7 @@ export function convertPhotoToLevel(img, { gridSize = 18, colorCount = 7, title 
   }
 
   const assign = new Int32Array(N);
-  for (let iter = 0; iter < 14; iter++) {
+  for (let iter = 0; iter < 16; iter++) {
     const sums = Array.from({ length: K }, () => [0, 0, 0, 0]);
     for (let i = 0; i < N; i++) {
       let best = 0;
@@ -167,8 +254,8 @@ export function convertPhotoToLevel(img, { gridSize = 18, colorCount = 7, title 
     }
   }
 
-  // Step 3: Merge centroids closer than OKLab deltaE 0.08 so shades never look identical
-  const minDistSq = 0.08 * 0.08;
+  // Step 3: Gentle merge only for nearly-identical centroids (deltaE < 0.062)
+  const minDistSq = 0.062 * 0.062;
   for (let a = 0; a < K; a++) {
     for (let b = a + 1; b < K; b++) {
       if (labDistSq(centroids[a], centroids[b]) < minDistSq) {
@@ -179,83 +266,43 @@ export function convertPhotoToLevel(img, { gridSize = 18, colorCount = 7, title 
     }
   }
 
-  // Build 2D grid
-  let grid = Array.from({ length: gridSize }, (_, r) =>
+  // Build 2D grid — NO destructive 3x3 majority blur!
+  const grid = Array.from({ length: gridSize }, (_, r) =>
     Array.from({ length: gridSize }, (_, c) => assign[r * gridSize + c])
   );
 
-  // Step 4: 3x3 Majority smoothing pass (eliminates pixel confetti)
-  const nextGrid = grid.map((row) => row.slice());
-  for (let r = 0; r < gridSize; r++) {
-    for (let c = 0; c < gridSize; c++) {
-      const counts = new Map();
-      let modeCol = grid[r][c];
-      let modeCnt = 0;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr < 0 || nr >= gridSize || nc < 0 || nc >= gridSize) continue;
-          const col = grid[nr][nc];
-          const cnt = (counts.get(col) || 0) + 1;
-          counts.set(col, cnt);
-          if (cnt > modeCnt) {
-            modeCnt = cnt;
-            modeCol = col;
-          }
-        }
-      }
-      if (modeCnt >= 5) nextGrid[r][c] = modeCol;
-    }
-  }
-  grid = nextGrid;
-
-  // Step 5: Connected-component despeckling (merge tiny islands < 3 cells into dominant neighbor)
-  const minIsland = gridSize >= 20 ? 3 : 2;
-  const visited = Array.from({ length: gridSize }, () => new Uint8Array(gridSize));
+  // Step 4: Contrast-aware single-pixel noise cleanup ONLY (preserves high-contrast eyes/pupils)
   const dirs = [
     [-1, 0],
     [1, 0],
     [0, -1],
     [0, 1]
   ];
-
-  for (let r = 0; r < gridSize; r++) {
-    for (let c = 0; c < gridSize; c++) {
-      if (visited[r][c]) continue;
+  for (let r = 1; r < gridSize - 1; r++) {
+    for (let c = 1; c < gridSize - 1; c++) {
       const col = grid[r][c];
-      const comp = [];
-      const neighborCounts = new Map();
-      const q = [[r, c]];
-      visited[r][c] = 1;
-
-      while (q.length > 0) {
-        const [cr, cc] = q.shift();
-        comp.push([cr, cc]);
-        for (const [dr, dc] of dirs) {
-          const nr = cr + dr;
-          const nc = cc + dc;
-          if (nr < 0 || nr >= gridSize || nc < 0 || nc >= gridSize) continue;
-          const nCol = grid[nr][nc];
-          if (nCol === col && !visited[nr][nc]) {
-            visited[nr][nc] = 1;
-            q.push([nr, nc]);
-          } else if (nCol !== col) {
-            neighborCounts.set(nCol, (neighborCounts.get(nCol) || 0) + 1);
-          }
+      let sameNeighbor = false;
+      const nCounts = new Map();
+      for (const [dr, dc] of dirs) {
+        const nc = grid[r + dr][c + dc];
+        if (nc === col) {
+          sameNeighbor = true;
+          break;
+        }
+        nCounts.set(nc, (nCounts.get(nc) || 0) + 1);
+      }
+      if (sameNeighbor) continue;
+      // Only remove an isolated 1px speckle if it's low-contrast against its dominant neighbor
+      let domCol = col;
+      let domCnt = 0;
+      for (const [k, cnt] of nCounts.entries()) {
+        if (cnt > domCnt) {
+          domCnt = cnt;
+          domCol = k;
         }
       }
-
-      if (comp.length < minIsland && neighborCounts.size > 0) {
-        let bestNeighbor = col;
-        let bestNCount = -1;
-        for (const [nCol, cnt] of neighborCounts.entries()) {
-          if (cnt > bestNCount) {
-            bestNCount = cnt;
-            bestNeighbor = nCol;
-          }
-        }
-        for (const [cr, cc] of comp) grid[cr][cc] = bestNeighbor;
+      if (domCnt >= 3 && labDistSq(centroids[col], centroids[domCol]) < 0.14 * 0.14) {
+        grid[r][c] = domCol;
       }
     }
   }

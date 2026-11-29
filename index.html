@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#F6F1E7" />
+  <meta name="theme-color" content="#F2E8D8" />
   <meta name="apple-mobile-web-app-title" content="Lumiya" />
   <title>Lumiya — Мозаика для души</title>
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -49,45 +49,62 @@
     <div class="quote-footer">Xensee Studio</div>
   </section>
 
-  <!-- 3. Main Menu ("Стол мастера") -->
+  <!-- 3. Redesigned Main Menu ("Стол мастера") -->
   <section id="screen-menu" class="screen" aria-label="Стол мастера">
     <header class="menu-header">
-      <div class="chapter-heading">
-        <h2 id="menu-chapter-roman" class="chapter-roman serif">ГЛАВА I</h2>
-        <p id="menu-chapter-title" class="chapter-subtitle">Тихие вечера</p>
+      <div class="menu-brand">
+        <span class="brand-kicker">LUMIYA</span>
+        <div class="chapter-row">
+          <h2 id="menu-chapter-roman" class="chapter-roman serif">ГЛАВА I</h2>
+          <span class="chapter-dot" aria-hidden="true"></span>
+          <p id="menu-chapter-title" class="chapter-subtitle">Тихие вечера</p>
+        </div>
       </div>
-      <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Настройки">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="3.2" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.2.09.42.13.64.13H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1Z" />
-        </svg>
-      </button>
+      <div class="menu-header-actions">
+        <span id="menu-progress-pill" class="progress-pill">0 / 20</span>
+        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Настройки">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.2.09.42.13.64.13H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1Z" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     <!-- 10-bead progress thread -->
     <div id="chapter-beads" class="chapter-beads" aria-label="Прогресс главы"></div>
 
-    <!-- Centerpiece Easel -->
+    <!-- Sculpted Centerpiece Showcase Easel -->
     <div class="easel-wrap">
       <div class="easel-card">
-        <div class="easel-canvas-frame">
+        <div class="easel-meta-bar">
+          <span id="easel-level-tag" class="easel-level-tag">Узор 1</span>
           <span id="easel-milestone-badge" class="easel-milestone-badge hidden">Особый узор</span>
-          <canvas id="easel-preview" width="160" height="160"></canvas>
-          <div id="easel-art-name" class="easel-art-name">Вертушка</div>
         </div>
+        <div class="easel-canvas-frame">
+          <canvas id="easel-preview" width="192" height="192"></canvas>
+        </div>
+        <div id="easel-art-name" class="easel-art-name serif">Вертушка</div>
         <button id="btn-play-current" class="primary-pill" type="button">
+          <svg class="pill-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <polygon points="7,5 19,12 7,19" fill="currentColor" stroke="none" />
+          </svg>
           <span id="btn-play-label">Продолжить · 1</span>
         </button>
       </div>
     </div>
 
-    <!-- Miniature Completed Gallery Shelf -->
+    <!-- Completed Miniatures Shelf -->
     <div class="shelf-section">
+      <div class="shelf-head">
+        <span class="shelf-caption">Недавние работы</span>
+        <button id="btn-shelf-all" class="shelf-link" type="button">Весь альбом</button>
+      </div>
       <div id="shelf-row" class="shelf-row"></div>
       <div class="shelf-ledge" aria-hidden="true"></div>
     </div>
 
-    <!-- Floating Ceramic Dock -->
+    <!-- Sculpted Bottom Dock -->
     <nav class="bottom-dock" aria-label="Навигация">
       <button id="btn-open-album" class="dock-btn" type="button">
         <svg viewBox="0 0 24 24">
@@ -182,15 +199,17 @@
     </div>
   </section>
 
-  <!-- Modal: Album / Chapters -->
-  <div id="modal-album" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <h3 class="modal-title serif">Альбом мозаик</h3>
-        <button class="modal-close" data-close="modal-album" type="button" aria-label="Закрыть">
-          <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" /></svg>
-        </button>
-      </div>
+  <!-- 5. Full-Screen Album Screen -->
+  <section id="screen-album" class="screen subscreen" aria-label="Альбом мозаик">
+    <header class="subscreen-header">
+      <button class="icon-btn" data-back-menu type="button" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+      </button>
+      <h2 class="subscreen-title serif">Альбом мозаик</h2>
+      <span class="header-spacer" aria-hidden="true"></span>
+    </header>
+
+    <div class="subscreen-body">
       <div class="tab-pills">
         <button class="tab-pill active" data-album-tab="1" type="button">Глава I</button>
         <button class="tab-pill" data-album-tab="2" type="button">Глава II</button>
@@ -198,113 +217,137 @@
       </div>
       <div id="album-grid" class="album-grid"></div>
     </div>
-  </div>
+  </section>
 
-  <!-- Modal: Photo Studio -->
-  <div id="modal-photo" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <h3 class="modal-title serif">Мозаика из фото</h3>
-        <button class="modal-close" data-close="modal-photo" type="button" aria-label="Закрыть">
-          <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" /></svg>
-        </button>
-      </div>
+  <!-- 6. Full-Screen Photo Studio Screen -->
+  <section id="screen-photo" class="screen subscreen" aria-label="Мозаика из фото">
+    <header class="subscreen-header">
+      <button class="icon-btn" data-back-menu type="button" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+      </button>
+      <h2 class="subscreen-title serif">Мозаика из фото</h2>
+      <span class="header-spacer" aria-hidden="true"></span>
+    </header>
 
+    <div class="subscreen-body photo-body">
       <input id="photo-file-input" type="file" accept="image/*" class="hidden" />
       <div id="photo-drop" class="photo-drop">
-        <canvas id="photo-preview-canvas" width="160" height="160" class="hidden"></canvas>
-        <div id="photo-placeholder-text">Выбери любое фото — мы бережно превратим его в чистую мозаику без мелкой каши</div>
+        <div id="photo-stage-wrap" class="photo-stage-wrap hidden">
+          <canvas id="photo-preview-canvas" width="252" height="252"></canvas>
+          <p class="photo-drag-hint">Потяни пальцем, чтобы выровнять кадр</p>
+        </div>
+        <div id="photo-placeholder-text" class="photo-placeholder-text">
+          Выбери портрет, питомца или пейзаж — мы аккуратно соберём из него чёткую ювелирную мозаику
+        </div>
         <button id="btn-choose-photo" class="secondary-pill" type="button">Выбрать фотографию</button>
+      </div>
+
+      <div id="photo-zoom-row" class="photo-zoom-card hidden">
+        <div class="photo-zoom-head">
+          <span>Приближение кадра</span>
+          <span id="photo-zoom-val" class="zoom-val">1.0×</span>
+        </div>
+        <input id="photo-zoom-slider" class="zoom-slider" type="range" min="1" max="3" step="0.05" value="1" />
       </div>
 
       <div class="photo-controls">
         <div class="photo-control-row">
-          <span>Размер сетки</span>
+          <span>Детализация</span>
           <div class="chip-group" data-photo-grid>
-            <button class="chip" data-val="14" type="button">14×14</button>
-            <button class="chip active" data-val="18" type="button">18×18</button>
-            <button class="chip" data-val="22" type="button">22×22</button>
+            <button class="chip" data-val="20" type="button">20×20</button>
+            <button class="chip active" data-val="28" type="button">28×28</button>
+            <button class="chip" data-val="36" type="button">36×36</button>
           </div>
         </div>
         <div class="photo-control-row">
           <span>Оттенков</span>
           <div class="chip-group" data-photo-colors>
-            <button class="chip" data-val="6" type="button">6</button>
-            <button class="chip active" data-val="7" type="button">7</button>
             <button class="chip" data-val="8" type="button">8</button>
+            <button class="chip active" data-val="10" type="button">10</button>
+            <button class="chip" data-val="12" type="button">12</button>
           </div>
         </div>
       </div>
 
       <button id="btn-start-photo-level" class="primary-pill hidden" type="button">Сохранить и собрать</button>
     </div>
-  </div>
+  </section>
 
-  <!-- Modal: Settings & Themes -->
-  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <h3 class="modal-title serif">Оформление и звук</h3>
-        <button class="modal-close" data-close="modal-settings" type="button" aria-label="Закрыть">
-          <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" /></svg>
-        </button>
-      </div>
+  <!-- 7. Full-Screen Settings & Themes Screen -->
+  <section id="screen-settings" class="screen subscreen" aria-label="Оформление и звук">
+    <header class="subscreen-header">
+      <button class="icon-btn" data-back-menu type="button" aria-label="Назад">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
+      </button>
+      <h2 class="subscreen-title serif">Оформление и звук</h2>
+      <span class="header-spacer" aria-hidden="true"></span>
+    </header>
 
+    <div class="subscreen-body">
       <div class="setting-section">
         <p class="setting-section-title">Тема</p>
         <div class="theme-cards">
           <button class="theme-card active" data-set-theme="workshop" type="button">
-            <span class="theme-swatch" style="background: linear-gradient(135deg, #F6F1E7 50%, #C97A57 50%);"></span>
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #F2E8D8 50%, #C4623B 50%);"></span>
             <span>Тёплая мастерская</span>
           </button>
           <button class="theme-card" data-set-theme="crystal" type="button">
-            <span class="theme-swatch" style="background: linear-gradient(135deg, #EEF3F9 50%, #5B8FD6 50%);"></span>
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #E4ECF7 50%, #3B78D8 50%);"></span>
             <span>Светлый хрусталь</span>
           </button>
           <button class="theme-card" data-set-theme="velvet" type="button">
-            <span class="theme-swatch" style="background: linear-gradient(135deg, #171323 50%, #DFB87A 50%);"></span>
+            <span class="theme-swatch" style="background: linear-gradient(135deg, #110D1C 50%, #E5B96F 50%);"></span>
             <span>Вечерний бархат</span>
           </button>
         </div>
       </div>
 
       <div class="setting-section">
-        <p class="setting-section-title">Форма камней</p>
+        <p class="setting-section-title">Огранка самоцветов</p>
         <div class="cut-cards">
-          <button class="cut-card active" data-set-cut="cabochon" type="button">Керамические бусины</button>
-          <button class="cut-card" data-set-cut="crystal" type="button">Гранёные кристаллы</button>
+          <button class="cut-card active" data-set-cut="cabochon" type="button">Глянцевая подушечка</button>
+          <button class="cut-card" data-set-cut="crystal" type="button">Гранёный самоцвет</button>
         </div>
       </div>
 
       <div class="setting-section">
-        <p class="setting-section-title">Ощущения</p>
-        <div class="toggle-row">
-          <div class="toggle-label">
-            <span>Звуки бусин</span>
-            <span class="toggle-sub">Мягкие деревянные и стеклянные щелчки</span>
+        <p class="setting-section-title">Звук и отклик</p>
+        <div class="toggle-card">
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Звуки бусин</span>
+              <span class="toggle-sub">Хрустальные переливы при сборке</span>
+            </div>
+            <button id="toggle-sound" class="switch-btn on" type="button" aria-label="Звуки бусин"></button>
           </div>
-          <button id="toggle-sound" class="switch-btn on" type="button" aria-label="Звуки бусин"></button>
-        </div>
-        <div class="toggle-row">
-          <div class="toggle-label">
-            <span>Звук в беззвучном режиме</span>
-            <span class="toggle-sub">Для iPhone (может ставить на паузу фоновую музыку)</span>
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Спокойная мелодия</span>
+              <span class="toggle-sub">Мягкое фоновое пианино и калимба</span>
+            </div>
+            <button id="toggle-music" class="switch-btn on" type="button" aria-label="Спокойная мелодия"></button>
           </div>
-          <button id="toggle-silent-audio" class="switch-btn" type="button" aria-label="Звук в беззвучном режиме"></button>
-        </div>
-        <div class="toggle-row">
-          <div class="toggle-label">
-            <span>Мягкий отклик</span>
-            <span class="toggle-sub">Лёгкая вибрация при перелёте бусин</span>
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Звук в беззвучном режиме</span>
+              <span class="toggle-sub">Для iPhone (может ставить на паузу фоновую музыку)</span>
+            </div>
+            <button id="toggle-silent-audio" class="switch-btn" type="button" aria-label="Звук в беззвучном режиме"></button>
           </div>
-          <button id="toggle-haptics" class="switch-btn on" type="button" aria-label="Мягкий отклик"></button>
-        </div>
-        <div class="toggle-row">
-          <div class="toggle-label">
-            <span>Спокойная анимация</span>
-            <span class="toggle-sub">Убирает перелёты и искры</span>
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Мягкий отклик</span>
+              <span class="toggle-sub">Лёгкая вибрация при перелёте бусин</span>
+            </div>
+            <button id="toggle-haptics" class="switch-btn on" type="button" aria-label="Мягкий отклик"></button>
           </div>
-          <button id="toggle-reduced-motion" class="switch-btn" type="button" aria-label="Спокойная анимация"></button>
+          <div class="toggle-row">
+            <div class="toggle-label">
+              <span>Спокойная анимация</span>
+              <span class="toggle-sub">Убирает перелёты и искры</span>
+            </div>
+            <button id="toggle-reduced-motion" class="switch-btn" type="button" aria-label="Спокойная анимация"></button>
+          </div>
         </div>
       </div>
 
@@ -317,16 +360,16 @@
         <input id="backup-file-input" type="file" accept="application/json" class="hidden" />
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- Modal: Victory -->
+  <!-- Modal: Victory (Zero backdrop-filter for 120 FPS smoothness) -->
   <div id="modal-win" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal-sheet win-sheet">
       <h3 class="modal-title serif">Картина собрана</h3>
       <div class="win-preview-frame">
-        <canvas id="win-preview" width="144" height="144"></canvas>
+        <canvas id="win-preview" width="160" height="160"></canvas>
       </div>
-      <div id="win-level-title" style="font-weight: 600; font-size: 16px;"></div>
+      <div id="win-level-title" class="win-level-title serif"></div>
       <div id="win-reward-pill" class="win-reward-pill">+1 к помощнику</div>
       <div class="win-actions">
         <button id="btn-win-next" class="primary-pill" type="button">Следующий узор</button>

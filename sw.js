@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lumiya-shell-v1.0';
+const CACHE_NAME = 'lumiya-shell-v1.1';
 const APP_SHELL = [
   './',
   './index.html',

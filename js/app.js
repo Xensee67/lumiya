@@ -12,10 +12,18 @@ let currentTheme = null;
 let activeBoard = null;
 let renderer = null;
 let activeAlbumTab = '1';
+
+// Photo Studio interactive framing state
 let pendingPhotoImg = null;
 let pendingPhotoLevel = null;
-let photoGridSize = 18;
-let photoColorCount = 7;
+let photoGridSize = 28;
+let photoColorCount = 10;
+let photoZoom = 1.0;
+let photoPanX = 0;
+let photoPanY = 0;
+let photoDrag = null;
+let photoRebuildTimer = null;
+
 let toastTimer = null;
 let waitingSw = null;
 
@@ -31,6 +39,10 @@ function showScreen(screenId) {
   document.querySelectorAll('.screen').forEach((el) => {
     el.classList.toggle('active', el.id === screenId);
   });
+  // Sleep Canvas rAF completely when not on the game screen (0% GPU load)
+  if (renderer) {
+    renderer.setVisible(screenId === 'screen-game');
+  }
 }
 
 function openModal(modalId) {
@@ -48,11 +60,11 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
 }
 
 /**
- * Renders a crisp miniature mosaic thumbnail (completed full color or soft preview silhouette).
+ * Renders a crisp miniature mosaic thumbnail using tight 95% cell-fill Glossy Cushion Jewels.
  */
 function renderMiniArt(canvas, level, revealed = true) {
   const ctx = canvas.getContext('2d');
@@ -63,30 +75,47 @@ function renderMiniArt(canvas, level, revealed = true) {
   const cell = Math.floor(Math.min(w / level.width, h / level.height));
   const ox = Math.floor((w - cell * level.width) / 2);
   const oy = Math.floor((h - cell * level.height) / 2);
+  const pad = Math.max(0.4, cell * 0.04);
+  const jewelW = Math.max(2, cell - pad * 2);
+  const r = Math.max(1, jewelW * 0.26);
 
-  for (let r = 0; r < level.height; r++) {
-    for (let c = 0; c < level.width; c++) {
-      const col = level.grid[r][c];
-      if (col < 0) continue;
-      const cx = ox + c * cell + cell * 0.5;
-      const cy = oy + r * cell + cell * 0.5;
-      const rad = Math.max(1.5, cell * 0.43);
+  // Crisp subtle silhouette behind active pixels
+  ctx.fillStyle = revealed ? 'rgba(35, 22, 16, 0.22)' : 'rgba(105, 86, 72, 0.12)';
+  for (let row = 0; row < level.height; row++) {
+    for (let col = 0; col < level.width; col++) {
+      if (level.grid[row][col] < 0) continue;
+      const x = ox + col * cell;
+      const y = oy + row * cell;
+      ctx.beginPath();
+      ctx.roundRect(x, y, cell, cell, r);
+      ctx.fill();
+    }
+  }
+
+  for (let row = 0; row < level.height; row++) {
+    for (let col = 0; col < level.width; col++) {
+      const cIdx = level.grid[row][col];
+      if (cIdx < 0) continue;
+      const x = ox + col * cell + pad;
+      const y = oy + row * cell + pad;
 
       ctx.beginPath();
-      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.roundRect(x, y, jewelW, jewelW, r);
+
       if (revealed) {
-        ctx.fillStyle = level.palette[col];
+        ctx.fillStyle = level.palette[cIdx];
         ctx.fill();
-        // Soft ceramic highlight dot
-        ctx.beginPath();
-        ctx.arc(cx - rad * 0.25, cy - rad * 0.25, rad * 0.25, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.45)';
-        ctx.fill();
+        // Top-left glossy jewel highlight
+        if (jewelW >= 5) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+          ctx.beginPath();
+          ctx.roundRect(x + jewelW * 0.14, y + jewelW * 0.12, jewelW * 0.45, jewelW * 0.24, r * 0.5);
+          ctx.fill();
+        }
       } else {
-        // Gentle muted silhouette with a few hinted pastel beads
-        const showHintBead = (r + c) % 7 === 0;
-        ctx.fillStyle = showHintBead ? level.palette[col] : 'rgba(130, 108, 92, 0.22)';
-        ctx.globalAlpha = showHintBead ? 0.65 : 1;
+        const showHint = (row + col) % 5 === 0;
+        ctx.fillStyle = showHint ? level.palette[cIdx] : 'rgba(130, 108, 92, 0.24)';
+        ctx.globalAlpha = showHint ? 0.72 : 1;
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -107,19 +136,19 @@ async function runOpeningSequence() {
   $('quote-text').textContent = `«${quote.text}»`;
 
   const reduced = profile.settings.reducedMotion;
-  await wait(reduced ? 700 : 1450);
+  await wait(reduced ? 650 : 1350);
 
   showScreen('screen-quote');
   const beads = Array.from(document.querySelectorAll('#quote-beads .load-bead'));
   beads.forEach((b) => b.classList.remove('lit'));
 
-  const stepDelay = reduced ? 90 : 230;
+  const stepDelay = reduced ? 80 : 200;
   for (let i = 0; i < beads.length; i++) {
     await wait(stepDelay);
     beads[i].classList.add('lit');
   }
 
-  await wait(reduced ? 200 : 420);
+  await wait(reduced ? 180 : 380);
   renderMenu();
   showScreen('screen-menu');
 }
@@ -129,7 +158,7 @@ function wait(ms) {
 }
 
 // ============================================================================
-// Main Menu ("Стол мастера")
+// Redesigned Main Menu ("Стол мастера")
 // ============================================================================
 
 function getActiveChapter() {
@@ -144,7 +173,10 @@ function renderMenu() {
   $('menu-chapter-roman').textContent = chapter.roman;
   $('menu-chapter-title').textContent = chapter.title;
 
-  // Render 10-bead progress thread
+  const solvedMain = LEVELS.filter((l) => Boolean(profile.completedLevels[l.id])).length;
+  $('menu-progress-pill').textContent = `${solvedMain} / ${LEVELS.length}`;
+
+  // 10-bead progress thread
   const beadsWrap = $('chapter-beads');
   beadsWrap.innerHTML = '';
   chapter.levelIds.forEach((lvlId, idx) => {
@@ -162,26 +194,26 @@ function renderMenu() {
     beadsWrap.appendChild(bead);
   });
 
-  // Render Easel preview
+  // Showcase Easel preview
   const isCompleted = Boolean(profile.completedLevels[curLevel.id]);
   renderMiniArt($('easel-preview'), curLevel, isCompleted);
+  $('easel-level-tag').textContent = curLevel.isCustom ? 'Своё фото' : `Узор ${curLevel.id}`;
   $('easel-art-name').textContent = curLevel.title;
   $('easel-milestone-badge').classList.toggle('hidden', !curLevel.isMilestone);
   $('btn-play-label').textContent = curLevel.isCustom
     ? `Собрать · ${curLevel.title}`
     : isCompleted
       ? `Повторить · ${curLevel.id}`
-      : `Продолжить · ${curLevel.id}`;
+      : `Играть · ${curLevel.id}`;
 
-  // Render miniature completed shelf (last 4 completed artworks)
+  // Miniature completed shelf (last 4 completed artworks)
   const shelfRow = $('shelf-row');
   shelfRow.innerHTML = '';
   const completedEntries = Object.entries(profile.completedLevels)
     .sort((a, b) => (b[1].completedAt || 0) - (a[1].completedAt || 0))
     .slice(0, 4);
 
-  const slotsToShow = 4;
-  for (let i = 0; i < slotsToShow; i++) {
+  for (let i = 0; i < 4; i++) {
     if (i < completedEntries.length) {
       const [lvlId] = completedEntries[i];
       const lvl = getLevelById(lvlId, profile.customLevels);
@@ -208,10 +240,10 @@ function renderMenu() {
 }
 
 // ============================================================================
-// Album Modal (Chapters + Custom Photo Puzzles)
+// Full-Screen Album View
 // ============================================================================
 
-function renderAlbumModal() {
+function renderAlbumScreen() {
   document.querySelectorAll('[data-album-tab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.albumTab === activeAlbumTab);
   });
@@ -231,7 +263,7 @@ function renderAlbumModal() {
     const empty = document.createElement('div');
     empty.style.gridColumn = '1 / -1';
     empty.style.textAlign = 'center';
-    empty.style.padding = '28px 12px';
+    empty.style.padding = '36px 16px';
     empty.style.color = 'var(--text-muted)';
     empty.textContent = 'Здесь появятся мозаики, созданные из твоих фотографий';
     grid.appendChild(empty);
@@ -246,9 +278,9 @@ function renderAlbumModal() {
 
     if (done || lvl.isCustom) {
       const cv = document.createElement('canvas');
-      cv.width = 88;
-      cv.height = 88;
-      renderMiniArt(cv, lvl, done);
+      cv.width = 108;
+      cv.height = 108;
+      renderMiniArt(cv, lvl, done || lvl.isCustom);
       tile.appendChild(cv);
     } else {
       const num = document.createElement('div');
@@ -264,7 +296,6 @@ function renderAlbumModal() {
 
     tile.addEventListener('click', () => {
       soundEngine.playSoftTap();
-      closeModal('modal-album');
       startLevel(lvl.id);
     });
     grid.appendChild(tile);
@@ -272,7 +303,7 @@ function renderAlbumModal() {
 }
 
 // ============================================================================
-// Gameplay Controller
+// Gameplay Controller (True Placement Agency)
 // ============================================================================
 
 function initRenderer() {
@@ -280,7 +311,9 @@ function initRenderer() {
   const stage = $('canvas-stage');
   renderer = new CanvasRenderer($('canvas-static'), $('canvas-fx'), {
     onBoardTap: (r, c) => handleBoardTap(r, c),
-    onTrayTap: (color) => handleTrayTap(color),
+    onTraySelect: () => soundEngine.playSoftTap(),
+    onTrayPlaceAt: (color, r, c) => handleTrayPlaceAt(color, r, c),
+    onClusterDragToTarget: (clusterId, r, c) => handleClusterDragToTarget(clusterId, r, c),
     onBeadSound: (step, isLock) => soundEngine.playBeadNote(step, isLock),
     onWinVisualComplete: () => handleVictory()
   });
@@ -298,7 +331,6 @@ function initRenderer() {
     }
   });
   ro.observe(stage);
-  renderer.start();
 }
 
 function startLevel(levelId) {
@@ -312,7 +344,8 @@ function startLevel(levelId) {
   activeBoard = new GameBoard(level);
   renderer.setBoard(activeBoard);
 
-  // Trigger layout sizing immediately in case screen just became visible
+  showScreen('screen-game');
+
   const rect = $('canvas-stage').getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
     renderer.resize(rect.width, rect.height);
@@ -323,7 +356,6 @@ function startLevel(levelId) {
     : `Уровень ${level.id} · ${level.title}`;
 
   updateGameHud();
-  showScreen('screen-game');
 }
 
 function updateGameHud() {
@@ -350,30 +382,56 @@ function handleBoardTap(r, c) {
     if (res.reason === 'tray-full') {
       soundEngine.playBlockedThud();
       renderer.triggerMoveAnimation(res);
-      showToast('Лоток почти полон — убери готовые бусины или добавь ряд');
+      showToast('Лоток полон — расставь самоцветы или добавь ряд');
     }
     return;
   }
 
-  soundEngine.vibrate(10);
+  soundEngine.vibrate(9);
   renderer.triggerMoveAnimation(res);
   updateGameHud();
 }
 
-function handleTrayTap(color) {
-  if (!activeBoard) return;
-  const res = activeBoard.tapTrayColor(color);
+function handleTrayPlaceAt(color, r, c) {
+  if (!activeBoard) return false;
+  const res = activeBoard.placeTrayColorAt(color, r, c);
   if (!res.ok) {
-    if (res.reason === 'no-open-targets') {
+    if (res.reason === 'wrong-color') {
+      soundEngine.playBlockedThud();
+      showToast('Этот цвет подходит к другим лункам');
+    } else if (res.reason === 'no-open-targets') {
       soundEngine.playBlockedThud();
       showToast('Сначала открой лунки этого цвета на холсте');
+    } else {
+      soundEngine.playBlockedThud();
     }
-    return;
+    return false;
   }
 
   soundEngine.vibrate(10);
   renderer.triggerMoveAnimation(res);
   updateGameHud();
+  return true;
+}
+
+function handleClusterDragToTarget(clusterId, r, c) {
+  if (!activeBoard) return false;
+  const res = activeBoard.dragClusterToTarget(clusterId, r, c);
+  if (!res.ok) {
+    if (res.reason === 'tray-full') {
+      soundEngine.playBlockedThud();
+      renderer.triggerMoveAnimation(res);
+      showToast('Лоток полон — расставь самоцветы или добавь ряд');
+    } else {
+      soundEngine.playBlockedThud();
+    }
+    return false;
+  }
+
+  soundEngine.playDirectCallout();
+  renderer.triggerMoveAnimation(res);
+  updateGameHud();
+  return true;
 }
 
 function handleVictory() {
@@ -388,7 +446,6 @@ function handleVictory() {
     timeSec: activeBoard.getElapsedSeconds()
   };
 
-  // Simple booster accumulation on every completed level
   const rewardPool = ['undo', 'hint', 'extraRow', 'autoTidy'];
   const rewardLabels = {
     undo: 'Отмена',
@@ -405,7 +462,6 @@ function handleVictory() {
     $('win-reward-pill').textContent = 'Узор обновлён в коллекции';
   }
 
-  // Advance currentLevelId cleanly
   if (!lvl.isCustom) {
     const nextLvl = LEVELS.find((l) => l.id === lvl.id + 1);
     if (nextLvl) {
@@ -464,7 +520,11 @@ function bindBoosters() {
     soundEngine.playSoftTap();
     renderer.setHint(hint);
     updateGameHud();
-    showToast(hint.type === 'tray' ? 'Подсветили готовые бусины в лотке' : 'Подсветили лучший кластер на холсте');
+    showToast(
+      hint.type === 'tray'
+        ? 'Перенеси подсвеченный цвет из лотка в открытые лунки'
+        : 'Подсветили лучший кластер на холсте'
+    );
   });
 
   $('btn-boost-row').addEventListener('click', () => {
@@ -510,21 +570,32 @@ function bindBoosters() {
 }
 
 // ============================================================================
-// Photo Studio ("Мозаика из фото")
+// Full-Screen Photo Studio ("Мозаика из фото") with Interactive Pan & Zoom
 // ============================================================================
 
-function rebuildPhotoPreview() {
+function schedulePhotoPreview(immediate = false) {
   if (!pendingPhotoImg) return;
-  pendingPhotoLevel = convertPhotoToLevel(pendingPhotoImg, {
-    gridSize: photoGridSize,
-    colorCount: photoColorCount,
-    title: `Фото #${profile.customLevels.length + 1}`
-  });
-  const previewCanvas = $('photo-preview-canvas');
-  previewCanvas.classList.remove('hidden');
-  $('photo-placeholder-text').classList.add('hidden');
-  renderMiniArt(previewCanvas, pendingPhotoLevel, true);
-  $('btn-start-photo-level').classList.remove('hidden');
+  if (photoRebuildTimer) clearTimeout(photoRebuildTimer);
+  const run = () => {
+    pendingPhotoLevel = convertPhotoToLevel(pendingPhotoImg, {
+      gridSize: photoGridSize,
+      colorCount: photoColorCount,
+      zoom: photoZoom,
+      panX: photoPanX,
+      panY: photoPanY,
+      title: `Фото #${profile.customLevels.length + 1}`
+    });
+    $('photo-stage-wrap').classList.remove('hidden');
+    $('photo-zoom-row').classList.remove('hidden');
+    $('photo-placeholder-text').classList.add('hidden');
+    $('btn-start-photo-level').classList.remove('hidden');
+    renderMiniArt($('photo-preview-canvas'), pendingPhotoLevel, true);
+  };
+  if (immediate) {
+    run();
+  } else {
+    photoRebuildTimer = setTimeout(run, 65);
+  }
 }
 
 function bindPhotoStudio() {
@@ -539,8 +610,13 @@ function bindPhotoStudio() {
     const img = new Image();
     img.onload = () => {
       pendingPhotoImg = img;
+      photoZoom = 1.0;
+      photoPanX = 0;
+      photoPanY = 0;
+      $('photo-zoom-slider').value = '1';
+      $('photo-zoom-val').textContent = '1.0×';
       URL.revokeObjectURL(url);
-      rebuildPhotoPreview();
+      schedulePhotoPreview(true);
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
@@ -550,11 +626,56 @@ function bindPhotoStudio() {
     ev.target.value = '';
   });
 
+  // Interactive finger pan on the preview canvas
+  const previewCanvas = $('photo-preview-canvas');
+  previewCanvas.addEventListener('pointerdown', (ev) => {
+    if (!pendingPhotoImg) return;
+    ev.preventDefault();
+    photoDrag = {
+      pointerId: ev.pointerId,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      origPanX: photoPanX,
+      origPanY: photoPanY
+    };
+    try {
+      previewCanvas.setPointerCapture(ev.pointerId);
+    } catch (_) {}
+  });
+
+  previewCanvas.addEventListener('pointermove', (ev) => {
+    if (!photoDrag || ev.pointerId !== photoDrag.pointerId) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    const dx = (ev.clientX - photoDrag.startX) / Math.max(120, rect.width * 0.5);
+    const dy = (ev.clientY - photoDrag.startY) / Math.max(120, rect.height * 0.5);
+    photoPanX = Math.max(-1, Math.min(1, photoDrag.origPanX + dx));
+    photoPanY = Math.max(-1, Math.min(1, photoDrag.origPanY + dy));
+    schedulePhotoPreview(false);
+  });
+
+  const endPan = (ev) => {
+    if (!photoDrag || ev.pointerId !== photoDrag.pointerId) return;
+    photoDrag = null;
+    try {
+      previewCanvas.releasePointerCapture(ev.pointerId);
+    } catch (_) {}
+    schedulePhotoPreview(true);
+  };
+  previewCanvas.addEventListener('pointerup', endPan);
+  previewCanvas.addEventListener('pointercancel', endPan);
+
+  $('photo-zoom-slider').addEventListener('input', (ev) => {
+    photoZoom = parseFloat(ev.target.value) || 1.0;
+    $('photo-zoom-val').textContent = `${photoZoom.toFixed(1)}×`;
+    schedulePhotoPreview(false);
+  });
+
   document.querySelectorAll('[data-photo-grid] .chip').forEach((btn) => {
     btn.addEventListener('click', () => {
       photoGridSize = Number(btn.dataset.val);
       document.querySelectorAll('[data-photo-grid] .chip').forEach((b) => b.classList.toggle('active', b === btn));
-      rebuildPhotoPreview();
+      soundEngine.playSoftTap();
+      schedulePhotoPreview(true);
     });
   });
 
@@ -562,7 +683,8 @@ function bindPhotoStudio() {
     btn.addEventListener('click', () => {
       photoColorCount = Number(btn.dataset.val);
       document.querySelectorAll('[data-photo-colors] .chip').forEach((b) => b.classList.toggle('active', b === btn));
-      rebuildPhotoPreview();
+      soundEngine.playSoftTap();
+      schedulePhotoPreview(true);
     });
   });
 
@@ -572,14 +694,13 @@ function bindPhotoStudio() {
     if (profile.customLevels.length > 24) profile.customLevels.pop();
     storage.save(profile);
     const lvlId = pendingPhotoLevel.id;
-    closeModal('modal-photo');
     soundEngine.playSoftTap();
     startLevel(lvlId);
   });
 }
 
 // ============================================================================
-// Settings & Backup
+// Full-Screen Settings & Themes (Instant Zero-Lag Switching)
 // ============================================================================
 
 function syncSettingsUI() {
@@ -591,6 +712,7 @@ function syncSettingsUI() {
     btn.classList.toggle('active', btn.dataset.setCut === s.gemCut);
   });
   $('toggle-sound').classList.toggle('on', s.soundEnabled);
+  $('toggle-music').classList.toggle('on', s.musicEnabled);
   $('toggle-silent-audio').classList.toggle('on', s.silentModeAudio);
   $('toggle-haptics').classList.toggle('on', s.hapticsEnabled);
   $('toggle-reduced-motion').classList.toggle('on', s.reducedMotion);
@@ -629,6 +751,7 @@ function bindSettings() {
   };
 
   bindToggle('toggle-sound', 'soundEnabled', (v) => soundEngine.setSettings({ soundEnabled: v }));
+  bindToggle('toggle-music', 'musicEnabled', (v) => soundEngine.setSettings({ musicEnabled: v }));
   bindToggle('toggle-silent-audio', 'silentModeAudio', (v) => soundEngine.setSettings({ silentModeAudio: v }));
   bindToggle('toggle-haptics', 'hapticsEnabled', (v) => soundEngine.setSettings({ hapticsEnabled: v }));
   bindToggle('toggle-reduced-motion', 'reducedMotion', (v) => {
@@ -718,7 +841,6 @@ function registerServiceWorker() {
 // ============================================================================
 
 async function boot() {
-  // Suppress iOS Safari pinch/bounce edge cases
   document.addEventListener(
     'touchmove',
     (e) => {
@@ -731,7 +853,6 @@ async function boot() {
   await storage.init();
   profile = await storage.load();
 
-  // Respect OS reduced-motion preference on first launch
   if (
     window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
@@ -744,33 +865,39 @@ async function boot() {
   soundEngine.setSettings(profile.settings);
   syncSettingsUI();
 
-  // Wire menu & modal buttons
+  // Menu & full-screen navigation
   $('btn-play-current').addEventListener('click', () => {
     soundEngine.playSoftTap();
     startLevel(profile.currentLevelId);
   });
 
-  $('btn-open-album').addEventListener('click', () => {
+  const openAlbum = () => {
     soundEngine.playSoftTap();
-    renderAlbumModal();
-    openModal('modal-album');
-  });
+    renderAlbumScreen();
+    showScreen('screen-album');
+  };
+  $('btn-open-album').addEventListener('click', openAlbum);
+  $('btn-shelf-all').addEventListener('click', openAlbum);
 
   $('btn-open-photo').addEventListener('click', () => {
     soundEngine.playSoftTap();
-    openModal('modal-photo');
+    showScreen('screen-photo');
   });
 
-  $('btn-open-themes').addEventListener('click', () => {
+  const openSettings = () => {
     soundEngine.playSoftTap();
     syncSettingsUI();
-    openModal('modal-settings');
-  });
+    showScreen('screen-settings');
+  };
+  $('btn-open-themes').addEventListener('click', openSettings);
+  $('btn-open-settings').addEventListener('click', openSettings);
 
-  $('btn-open-settings').addEventListener('click', () => {
-    soundEngine.playSoftTap();
-    syncSettingsUI();
-    openModal('modal-settings');
+  document.querySelectorAll('[data-back-menu]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      soundEngine.playSoftTap();
+      renderMenu();
+      showScreen('screen-menu');
+    });
   });
 
   $('btn-game-back').addEventListener('click', () => {
@@ -799,21 +926,11 @@ async function boot() {
     showScreen('screen-menu');
   });
 
-  // Album tabs
   document.querySelectorAll('[data-album-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       activeAlbumTab = btn.dataset.albumTab;
-      renderAlbumModal();
-    });
-  });
-
-  // Modal close buttons & backdrop tap
-  document.querySelectorAll('[data-close]').forEach((btn) => {
-    btn.addEventListener('click', () => closeModal(btn.dataset.close));
-  });
-  document.querySelectorAll('.modal-backdrop').forEach((bg) => {
-    bg.addEventListener('click', (e) => {
-      if (e.target === bg) bg.classList.remove('open');
+      soundEngine.playSoftTap();
+      renderAlbumScreen();
     });
   });
 
@@ -822,7 +939,7 @@ async function boot() {
   bindSettings();
   registerServiceWorker();
 
-  await runOpeningSequence();
+  runOpeningSequence();
 }
 
 boot();

@@ -5,7 +5,7 @@ const LS_FALLBACK_KEY = 'lumiya_profile_v1';
 
 export const DEFAULT_STATE = {
   version: 1,
-  completedLevels: {}, // { [levelId]: { completedAt, moves, timeSec } }
+  completedLevels: {},
   currentLevelId: 1,
   boosters: {
     undo: 5,
@@ -17,11 +17,12 @@ export const DEFAULT_STATE = {
     theme: 'workshop', // 'workshop' | 'crystal' | 'velvet'
     gemCut: 'cabochon', // 'cabochon' | 'crystal'
     soundEnabled: true,
+    musicEnabled: true,
     silentModeAudio: false,
     hapticsEnabled: true,
     reducedMotion: false
   },
-  customLevels: [], // User-created photo puzzles
+  customLevels: [],
   lastQuoteIndex: -1
 };
 
@@ -68,7 +69,6 @@ class StorageService {
         req.onerror = () => reject(req.error);
       });
     } catch (_) {
-      // iOS Lockdown Mode or private browsing fallback
       this.useLocalFallback = true;
     }
   }
@@ -113,9 +113,7 @@ class StorageService {
 
     try {
       localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(clean));
-    } catch (_) {
-      // QuotaExceededError handled silently so gameplay never interrupts
-    }
+    } catch (_) {}
   }
 
   exportBackup(state) {

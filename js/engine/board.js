@@ -2,9 +2,11 @@ import { generateCertifiedPuzzle } from './generator.js';
 import { computeHint, sumArray } from './solver.js';
 
 /**
- * Authoritative Game Board Model for Lumiya.
- * Resolves state immediately on tap (decoupled from visual animation)
- * so rapid taps never feel sluggish.
+ * Authoritative Game Board Model for Lumiya v1.1 «Живой кристалл».
+ * True placement agency:
+ * - Tapping a board cluster sends its gems to the tray (exposing target sockets) — NO auto-teleport.
+ * - Placing from tray requires drag-and-drop onto a matching open zone OR tap tray color -> tap matching open zone.
+ * - Dragging a board cluster directly onto an open matching target zone streams it straight in.
  */
 export class GameBoard {
   constructor(level) {
@@ -46,7 +48,6 @@ export class GameBoard {
     }
 
     this.liftedIds = new Set();
-    // Tray holds color indices in order of placement, grouped cleanly by color for display
     this.trayCounts = new Int32Array(this.numColors);
     this.openCounts = new Int32Array(this.numColors);
     this.undoStack = [];
@@ -64,7 +65,6 @@ export class GameBoard {
   }
 
   getTraySlots() {
-    // Ordered list of colors currently sitting in the tray (grouped by color)
     const slots = [];
     for (let c = 0; c < this.numColors; c++) {
       for (let i = 0; i < this.trayCounts[c]; i++) {
@@ -75,19 +75,108 @@ export class GameBoard {
   }
 
   /**
-   * Finds open target cells of a specific color (sorted nicely top-to-bottom, left-to-right).
+   * Finds open target cells of `color`, ordered by distance from (originR, originC)
+   * with connected-zone cells prioritized first for a crisp wave fill.
    */
-  findOpenCells(color, limit) {
-    const res = [];
-    for (let r = 0; r < this.height && res.length < limit; r++) {
-      for (let c = 0; c < this.width && res.length < limit; c++) {
+  findOpenCellsFrom(color, limit, originR = -1, originC = -1) {
+    const allOpen = [];
+    for (let r = 0; r < this.height; r++) {
+      for (let c = 0; c < this.width; c++) {
         const cell = this.cells[r][c];
         if (cell.state === 'open' && cell.targetColor === color) {
-          res.push(cell);
+          allOpen.push(cell);
         }
       }
     }
-    return res;
+    if (originR < 0 || originC < 0 || allOpen.length <= 1) {
+      return allOpen.slice(0, limit);
+    }
+
+    // BFS from origin to prioritize the exact connected zone the user targeted
+    const zoneSet = new Set();
+    if (
+      originR >= 0 &&
+      originR < this.height &&
+      originC >= 0 &&
+      originC < this.width &&
+      this.cells[originR][originC].state === 'open' &&
+      this.cells[originR][originC].targetColor === color
+    ) {
+      const q = [[originR, originC]];
+      zoneSet.add(`${originR},${originC}`);
+      const dirs = [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1]
+      ];
+      while (q.length > 0) {
+        const [cr, cc] = q.shift();
+        for (const [dr, dc] of dirs) {
+          const nr = cr + dr;
+          const nc = cc + dc;
+          if (nr < 0 || nr >= this.height || nc < 0 || nc >= this.width) continue;
+          const key = `${nr},${nc}`;
+          if (zoneSet.has(key)) continue;
+          const ncCell = this.cells[nr][nc];
+          if (ncCell.state === 'open' && ncCell.targetColor === color) {
+            zoneSet.add(key);
+            q.push([nr, nc]);
+          }
+        }
+      }
+    }
+
+    allOpen.sort((a, b) => {
+      const inA = zoneSet.has(`${a.r},${a.c}`) ? 0 : 1;
+      const inB = zoneSet.has(`${b.r},${b.c}`) ? 0 : 1;
+      if (inA !== inB) return inA - inB;
+      const da = (a.r - originR) ** 2 + (a.c - originC) ** 2;
+      const db = (b.r - originR) ** 2 + (b.c - originC) ** 2;
+      return da - db;
+    });
+
+    return allOpen.slice(0, limit);
+  }
+
+  /**
+   * Resolves a board drop/tap coordinate against open target sockets for `color`.
+   * Checks exact cell first; if exact cell is not open, checks immediate 4-neighbors
+   * for touch-forgiveness without ever accepting a wrong-color open cell.
+   */
+  resolveTargetCell(color, r, c) {
+    if (r < 0 || r >= this.height || c < 0 || c >= this.width) {
+      return { status: 'miss' };
+    }
+    const exact = this.cells[r][c];
+    if (exact.state === 'open') {
+      if (exact.targetColor === color) return { status: 'match', r, c };
+      return { status: 'wrong-color', r, c, actualColor: exact.targetColor };
+    }
+
+    // Touch-forgiving 1-cell radius for finger drops near the edge of an open zone
+    const offsets = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+      [-1, -1],
+      [-1, 1],
+      [1, -1],
+      [1, 1]
+    ];
+    let sawWrongOpen = false;
+    for (const [dr, dc] of offsets) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr < 0 || nr >= this.height || nc < 0 || nc >= this.width) continue;
+      const nCell = this.cells[nr][nc];
+      if (nCell.state === 'open') {
+        if (nCell.targetColor === color) return { status: 'match', r: nr, c: nc };
+        sawWrongOpen = true;
+      }
+    }
+    return { status: sawWrongOpen ? 'wrong-color' : 'no-target' };
   }
 
   snapshot() {
@@ -116,40 +205,32 @@ export class GameBoard {
   }
 
   /**
-   * Taps a cell on the board. If it belongs to an unlifted cluster, lifts that cluster.
-   * Returns an action descriptor for the renderer & audio engine.
+   * Taps a covered board cluster: sends ALL its gems to the tray and uncovers
+   * the target sockets underneath. Never auto-teleports gems onto board targets.
    */
   tapBoardCell(r, c) {
     if (this.completed) return { ok: false, reason: 'completed' };
     if (r < 0 || r >= this.height || c < 0 || c >= this.width) return { ok: false, reason: 'miss' };
     const cell = this.cells[r][c];
     if (cell.state !== 'covered' || cell.clusterId === -1) return { ok: false, reason: 'not-covered' };
-
-    return this.liftCluster(cell.clusterId, r, c);
+    return this.liftClusterToTray(cell.clusterId, r, c);
   }
 
-  liftCluster(clusterId, tapR = -1, tapC = -1) {
+  liftClusterToTray(clusterId, tapR = -1, tapC = -1) {
     if (this.liftedIds.has(clusterId)) return { ok: false, reason: 'already-lifted' };
     const cl = this.clusters[clusterId];
     const color = cl.coverColor;
 
-    // Calculate how many gems will overflow to the tray
-    const openMatchingAfterUncover = this.openCounts[color] + cl.targetHist[color];
-    const directFillCount = Math.min(cl.cells.length, openMatchingAfterUncover);
-    const overflowCount = cl.cells.length - directFillCount;
-
-    if (this.getTotalTrayCount() + overflowCount > this.trayCapacity) {
-      return { ok: false, reason: 'tray-full', clusterId, overflowCount };
+    if (this.getTotalTrayCount() + cl.cells.length > this.trayCapacity) {
+      return { ok: false, reason: 'tray-full', clusterId, overflowCount: cl.cells.length };
     }
 
-    // Save undo snapshot
     this.undoStack.push(this.snapshot());
     if (this.undoStack.length > 30) this.undoStack.shift();
 
     this.liftedIds.add(clusterId);
     this.moves++;
 
-    // Sort cluster cells radially from the tapped cell for a super-satisfying ripple launch
     const orderedCells = cl.cells.slice();
     if (tapR >= 0 && tapC >= 0) {
       orderedCells.sort((a, b) => {
@@ -159,15 +240,75 @@ export class GameBoard {
       });
     }
 
-    // Step 1: Uncover all cells of this cluster -> 'open'
+    const uncoveredCells = [];
+    const flights = [];
+    for (let i = 0; i < orderedCells.length; i++) {
+      const [cr, cc] = orderedCells[i];
+      const cell = this.cells[cr][cc];
+      cell.state = 'open';
+      this.openCounts[cell.targetColor]++;
+      uncoveredCells.push({ r: cr, c: cc });
+
+      this.trayCounts[color]++;
+      flights.push({
+        color,
+        from: { type: 'board', r: cr, c: cc },
+        to: { type: 'tray', color },
+        locks: false
+      });
+    }
+
+    return {
+      ok: true,
+      action: 'lift-to-tray',
+      clusterId,
+      color,
+      flights,
+      uncoveredCells,
+      completed: false
+    };
+  }
+
+  /**
+   * Direct board-cluster drag onto an open matching target zone!
+   * Streams gems straight into the targeted open zone with a callout («Точно!» / «Отлично!»),
+   * overflowing any excess gems cleanly into the tray.
+   */
+  dragClusterToTarget(clusterId, targetR, targetC) {
+    if (this.completed) return { ok: false, reason: 'completed' };
+    if (this.liftedIds.has(clusterId)) return { ok: false, reason: 'already-lifted' };
+    const cl = this.clusters[clusterId];
+    const color = cl.coverColor;
+
+    const resolved = this.resolveTargetCell(color, targetR, targetC);
+    if (resolved.status !== 'match') {
+      return { ok: false, reason: resolved.status, clusterId, color };
+    }
+
+    const openMatchingAfterUncover = this.openCounts[color] + cl.targetHist[color];
+    const directFillCount = Math.min(cl.cells.length, openMatchingAfterUncover);
+    const overflowCount = cl.cells.length - directFillCount;
+
+    if (this.getTotalTrayCount() + overflowCount > this.trayCapacity) {
+      return { ok: false, reason: 'tray-full', clusterId, overflowCount };
+    }
+
+    this.undoStack.push(this.snapshot());
+    if (this.undoStack.length > 30) this.undoStack.shift();
+
+    this.liftedIds.add(clusterId);
+    this.moves++;
+
+    const orderedCells = cl.cells.slice();
+    const uncoveredCells = [];
     for (const [cr, cc] of orderedCells) {
       const cell = this.cells[cr][cc];
       cell.state = 'open';
       this.openCounts[cell.targetColor]++;
+      uncoveredCells.push({ r: cr, c: cc });
     }
 
-    // Step 2: Find matching open target cells for direct auto-fill
-    const targets = this.findOpenCells(color, directFillCount);
+    const targets = this.findOpenCellsFrom(color, directFillCount, resolved.r, resolved.c);
     const flights = [];
 
     for (let i = 0; i < orderedCells.length; i++) {
@@ -199,21 +340,31 @@ export class GameBoard {
 
     return {
       ok: true,
-      action: 'lift',
+      action: 'direct-place',
       clusterId,
       color,
       flights,
+      uncoveredCells,
+      directCount: targets.length,
+      callout: targets.length >= 6 ? 'Отлично!' : 'Точно!',
+      calloutCell: { r: resolved.r, c: resolved.c },
       completed: justCompleted
     };
   }
 
   /**
-   * Taps a color group in the bottom buffer tray.
+   * Places gems of `color` from the tray onto a specifically chosen open target zone
+   * (triggered by tray drag-and-drop OR tap tray color -> tap open target zone).
    */
-  tapTrayColor(color) {
+  placeTrayColorAt(color, targetR, targetC) {
     if (this.completed) return { ok: false, reason: 'completed' };
     if (color < 0 || color >= this.numColors || this.trayCounts[color] <= 0) {
       return { ok: false, reason: 'empty-tray-color' };
+    }
+
+    const resolved = this.resolveTargetCell(color, targetR, targetC);
+    if (resolved.status !== 'match') {
+      return { ok: false, reason: resolved.status, color, targetR, targetC };
     }
 
     const canPlace = Math.min(this.trayCounts[color], this.openCounts[color]);
@@ -225,7 +376,7 @@ export class GameBoard {
     if (this.undoStack.length > 30) this.undoStack.shift();
 
     this.moves++;
-    const targets = this.findOpenCells(color, canPlace);
+    const targets = this.findOpenCellsFrom(color, canPlace, resolved.r, resolved.c);
     const flights = [];
 
     for (let i = 0; i < targets.length; i++) {
@@ -294,7 +445,7 @@ export class GameBoard {
     for (let c = 0; c < this.numColors; c++) {
       const canPlace = Math.min(this.trayCounts[c], this.openCounts[c]);
       if (canPlace <= 0) continue;
-      const targets = this.findOpenCells(c, canPlace);
+      const targets = this.findOpenCellsFrom(c, canPlace);
       for (const tgt of targets) {
         tgt.state = 'locked';
         this.trayCounts[c]--;

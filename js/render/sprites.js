@@ -1,7 +1,9 @@
 /**
- * Procedural Offscreen Sprite Cache for Lumiya
- * Pre-renders glossy ceramic cabochons, faceted crystals, and recessed sockets
- * at exact physical pixels (dpr <= 2) with explicit WebKit memory cleanup.
+ * High-Craft Procedural Jewel Sprite Cache for Lumiya v1.1 «Живой кристалл»
+ * - 95% cell-fill Glossy Cushion Jewels (cabochon) & Faceted Diamond Jewels (crystal)
+ * - Crisp dark rim & subtle faceted X-glint on removable ('covered') gems
+ * - Luminous pearlescent shine & sparkle glint on 'locked' gems
+ * - Unmistakable color-coded recessed target sockets ('open')
  */
 
 function hexToRgb(hex) {
@@ -31,7 +33,6 @@ export class SpriteCache {
   }
 
   clear() {
-    // Explicit zeroing frees iOS WebKit backing buffers immediately
     for (const canvas of this.cache.values()) {
       canvas.width = 0;
       canvas.height = 0;
@@ -64,9 +65,9 @@ export class SpriteCache {
     if (state === 'open') {
       this._drawRecessedSocket(ctx, this.sizePx, hexColor);
     } else if (this.gemCut === 'crystal') {
-      this._drawFacetedCrystal(ctx, this.sizePx, hexColor, state === 'locked');
+      this._drawFacetedDiamond(ctx, this.sizePx, hexColor, state === 'locked');
     } else {
-      this._drawCeramicCabochon(ctx, this.sizePx, hexColor, state === 'locked');
+      this._drawGlossyCushion(ctx, this.sizePx, hexColor, state === 'locked');
     }
 
     this.cache.set(key, sprite);
@@ -75,14 +76,13 @@ export class SpriteCache {
 
   _drawRecessedSocket(ctx, s, hex) {
     const rgb = hexToRgb(hex);
-    const pad = s * 0.1;
+    const pad = s * 0.055;
     const w = s - pad * 2;
-    const r = this.gemCut === 'crystal' ? s * 0.22 : s * 0.42;
+    const r = this.gemCut === 'crystal' ? w * 0.2 : w * 0.28;
 
-    // Soft tinted well
     const wellColor = this.isDark
-      ? mixRgb(rgb, [24, 20, 36], 0.62)
-      : mixRgb(rgb, [250, 245, 236], 0.58);
+      ? mixRgb(rgb, [20, 15, 32], 0.56)
+      : mixRgb(rgb, [246, 240, 232], 0.52);
 
     ctx.save();
     ctx.beginPath();
@@ -90,108 +90,126 @@ export class SpriteCache {
     ctx.fillStyle = rgbStr(wellColor);
     ctx.fill();
 
-    // Inner top-left shadow (inverted lighting for recessed depth)
+    // Recessed inner bevel shadow
     ctx.clip();
     const innerGrad = ctx.createLinearGradient(pad, pad, pad + w, pad + w);
-    innerGrad.addColorStop(0, this.isDark ? 'rgba(0,0,0,0.48)' : 'rgba(65,42,25,0.22)');
-    innerGrad.addColorStop(0.45, 'rgba(0,0,0,0)');
-    innerGrad.addColorStop(1, this.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.55)');
+    innerGrad.addColorStop(0, this.isDark ? 'rgba(0,0,0,0.55)' : 'rgba(42,26,18,0.28)');
+    innerGrad.addColorStop(0.42, 'rgba(0,0,0,0)');
+    innerGrad.addColorStop(1, this.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.62)');
     ctx.fillStyle = innerGrad;
     ctx.fillRect(pad, pad, w, w);
 
-    // Center color cue dot so target color is unmistakably readable
-    const dotRgb = this.isDark ? mixRgb(rgb, [255, 255, 255], 0.25) : mixRgb(rgb, [60, 40, 30], 0.1);
+    // Clear target color jewel-cue in the center
+    const cueSize = w * 0.36;
+    const cueOff = (s - cueSize) * 0.5;
     ctx.beginPath();
-    ctx.arc(s * 0.5, s * 0.5, s * 0.14, 0, Math.PI * 2);
-    ctx.fillStyle = rgbStr(dotRgb, 0.72);
+    ctx.roundRect(cueOff, cueOff, cueSize, cueSize, cueSize * 0.32);
+    ctx.fillStyle = rgbStr(rgb, this.isDark ? 0.88 : 0.84);
     ctx.fill();
     ctx.restore();
 
-    // Subtle rim border
+    // Crisp colored rim border
     ctx.beginPath();
     ctx.roundRect(pad + 0.5, pad + 0.5, w - 1, w - 1, r);
-    ctx.strokeStyle = rgbStr(rgb, this.isDark ? 0.42 : 0.48);
-    ctx.lineWidth = Math.max(1, s * 0.04);
+    ctx.strokeStyle = rgbStr(rgb, this.isDark ? 0.65 : 0.72);
+    ctx.lineWidth = Math.max(1.2, s * 0.055);
     ctx.stroke();
   }
 
-  _drawCeramicCabochon(ctx, s, hex, isLocked) {
+  /**
+   * Plump 95% cell-fill Glossy Cushion Jewel:
+   * - Tight rounded-square footprint (pad = 2.5%) so the mosaic reads as a cohesive jewel picture
+   * - Deep bevel body + specular crescent + subsurface rim glow
+   * - Removable ('covered'): crisp dark rim + subtle faceted X-glint
+   * - Placed ('locked'): luminous pearlescent sheen + bright star glint
+   */
+  _drawGlossyCushion(ctx, s, hex, isLocked) {
     const rgb = hexToRgb(hex);
+    const pad = isLocked ? s * 0.02 : s * 0.032;
+    const w = s - pad * 2;
+    const r = w * 0.28;
+    const x0 = pad;
+    const y0 = pad;
     const cx = s * 0.5;
     const cy = s * 0.5;
-    const rad = isLocked ? s * 0.45 : s * 0.42;
 
-    // 1. Baked contact shadow (raised unsolved beads cast slightly deeper shadow)
-    const shadowGrad = ctx.createRadialGradient(
-      cx + s * 0.04,
-      cy + s * 0.07,
-      rad * 0.25,
-      cx + s * 0.04,
-      cy + s * 0.07,
-      rad * 1.12
-    );
-    shadowGrad.addColorStop(0, isLocked ? 'rgba(35,22,12,0.22)' : 'rgba(35,22,12,0.36)');
-    shadowGrad.addColorStop(1, 'rgba(35,22,12,0)');
-    ctx.fillStyle = shadowGrad;
-    ctx.beginPath();
-    ctx.arc(cx + s * 0.04, cy + s * 0.07, rad * 1.12, 0, Math.PI * 2);
-    ctx.fill();
+    const highlight = mixRgb(rgb, [255, 255, 255], isLocked ? 0.62 : 0.44);
+    const mid = isLocked ? mixRgb(rgb, [255, 255, 255], 0.1) : rgb;
+    const shade = mixRgb(rgb, [24, 16, 26], isLocked ? 0.28 : 0.38);
+    const rimDark = mixRgb(rgb, [14, 10, 18], 0.62);
 
-    // 2. Ceramic dome radial shading
-    const light = mixRgb(rgb, [255, 255, 255], isLocked ? 0.58 : 0.42);
-    const mid = isLocked ? mixRgb(rgb, [255, 255, 255], 0.08) : rgb;
-    const deep = mixRgb(rgb, [28, 18, 22], isLocked ? 0.3 : 0.42);
-
+    ctx.save();
+    // 1. Base cushion body with deep radial dome shading
     const dome = ctx.createRadialGradient(
-      cx - rad * 0.28,
-      cy - rad * 0.3,
-      rad * 0.06,
+      cx - w * 0.22,
+      cy - w * 0.24,
+      w * 0.05,
       cx,
       cy,
-      rad
+      w * 0.72
     );
-    dome.addColorStop(0, rgbStr(light));
-    dome.addColorStop(0.42, rgbStr(mid));
-    dome.addColorStop(1, rgbStr(deep));
+    dome.addColorStop(0, rgbStr(highlight));
+    dome.addColorStop(0.38, rgbStr(mid));
+    dome.addColorStop(0.84, rgbStr(shade));
+    dome.addColorStop(1, rgbStr(rimDark));
 
     ctx.beginPath();
-    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.roundRect(x0, y0, w, w, r);
     ctx.fillStyle = dome;
     ctx.fill();
 
-    // 3. Rim contrast for unsolved (removable) vs luminous flush for locked
-    ctx.lineWidth = Math.max(1, s * (isLocked ? 0.03 : 0.055));
-    ctx.strokeStyle = isLocked
-      ? rgbStr(light, 0.55)
-      : this.isDark
-        ? 'rgba(12, 10, 20, 0.65)'
-        : 'rgba(56, 36, 22, 0.38)';
-    ctx.stroke();
-
-    // 4. Subsurface bounce rim along bottom-right
+    // 2. Inner cushion bevel + subtle top-edge gloss
+    ctx.clip();
+    const topGloss = ctx.createLinearGradient(x0, y0, x0, y0 + w * 0.52);
+    topGloss.addColorStop(0, isLocked ? 'rgba(255,255,255,0.58)' : 'rgba(255,255,255,0.38)');
+    topGloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = topGloss;
     ctx.beginPath();
-    ctx.arc(cx, cy, rad * 0.84, 0.15 * Math.PI, 0.58 * Math.PI);
-    ctx.strokeStyle = rgbStr(light, isLocked ? 0.52 : 0.32);
-    ctx.lineWidth = Math.max(1, s * 0.055);
-    ctx.lineCap = 'round';
-    ctx.stroke();
+    ctx.roundRect(x0 + w * 0.08, y0 + w * 0.05, w * 0.84, w * 0.44, r * 0.72);
+    ctx.fill();
 
-    // 5. Crisp porcelain specular highlight top-left
+    // 3. Bottom-right pearlescent bounce light
+    const bounce = ctx.createRadialGradient(
+      x0 + w * 0.78,
+      y0 + w * 0.82,
+      w * 0.04,
+      x0 + w * 0.78,
+      y0 + w * 0.82,
+      w * 0.42
+    );
+    bounce.addColorStop(0, rgbStr(highlight, isLocked ? 0.55 : 0.3));
+    bounce.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = bounce;
+    ctx.fillRect(x0, y0, w, w);
+
+    // 4. Removable ('covered') gems get a subtle diagonal X-facet sheen so they read as liftable
+    if (!isLocked) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = Math.max(1, s * 0.04);
+      ctx.beginPath();
+      ctx.moveTo(x0 + w * 0.14, y0 + w * 0.14);
+      ctx.lineTo(x0 + w * 0.86, y0 + w * 0.86);
+      ctx.moveTo(x0 + w * 0.86, y0 + w * 0.14);
+      ctx.lineTo(x0 + w * 0.14, y0 + w * 0.86);
+      ctx.stroke();
+    }
+
+    // 5. Crisp specular jewel pill top-left
     ctx.save();
-    ctx.translate(cx - rad * 0.28, cy - rad * 0.28);
-    ctx.rotate(-0.65);
+    ctx.translate(x0 + w * 0.28, y0 + w * 0.25);
+    ctx.rotate(-0.55);
     ctx.beginPath();
-    ctx.ellipse(0, 0, rad * 0.26, rad * 0.14, 0, 0, Math.PI * 2);
-    ctx.fillStyle = isLocked ? 'rgba(255,255,255,0.82)' : 'rgba(255,255,255,0.62)';
+    ctx.ellipse(0, 0, w * 0.17, w * 0.085, 0, 0, Math.PI * 2);
+    ctx.fillStyle = isLocked ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.68)';
     ctx.fill();
     ctx.restore();
 
-    // 6. Tiny sparkle dot on locked gems so solved regions visibly gleam
+    // 6. Locked pearlescent 4-point star glint
     if (isLocked) {
-      const sx = cx + rad * 0.32;
-      const sy = cy - rad * 0.32;
-      const sr = rad * 0.18;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      const sx = x0 + w * 0.74;
+      const sy = y0 + w * 0.26;
+      const sr = w * 0.16;
+      ctx.fillStyle = 'rgba(255,255,255,0.94)';
       ctx.beginPath();
       ctx.moveTo(sx, sy - sr);
       ctx.quadraticCurveTo(sx, sy, sx + sr, sy);
@@ -200,13 +218,29 @@ export class SpriteCache {
       ctx.quadraticCurveTo(sx, sy, sx, sy - sr);
       ctx.fill();
     }
+    ctx.restore();
+
+    // 7. Outer precision contour
+    ctx.beginPath();
+    ctx.roundRect(x0 + 0.5, y0 + 0.5, w - 1, w - 1, r);
+    ctx.lineWidth = Math.max(1, s * (isLocked ? 0.032 : 0.055));
+    ctx.strokeStyle = isLocked
+      ? rgbStr(highlight, 0.45)
+      : this.isDark
+        ? 'rgba(8, 6, 16, 0.82)'
+        : 'rgba(36, 22, 16, 0.46)';
+    ctx.stroke();
   }
 
-  _drawFacetedCrystal(ctx, s, hex, isLocked) {
+  /**
+   * Plump 95% cell-fill Faceted Diamond Jewel:
+   * - Crisp 8-sided cut with high-contrast crown facets and radiant center table
+   */
+  _drawFacetedDiamond(ctx, s, hex, isLocked) {
     const rgb = hexToRgb(hex);
-    const pad = isLocked ? s * 0.05 : s * 0.08;
+    const pad = isLocked ? s * 0.02 : s * 0.034;
     const w = s - pad * 2;
-    const cut = w * 0.22;
+    const cut = w * 0.2;
     const x0 = pad;
     const y0 = pad;
     const x1 = pad + w;
@@ -214,12 +248,11 @@ export class SpriteCache {
     const cx = s * 0.5;
     const cy = s * 0.5;
 
-    const bright = mixRgb(rgb, [255, 255, 255], isLocked ? 0.6 : 0.45);
-    const light = mixRgb(rgb, [255, 255, 255], 0.24);
-    const dark = mixRgb(rgb, [20, 14, 24], 0.35);
-    const deep = mixRgb(rgb, [14, 10, 18], 0.52);
+    const bright = mixRgb(rgb, [255, 255, 255], isLocked ? 0.66 : 0.48);
+    const light = mixRgb(rgb, [255, 255, 255], 0.26);
+    const dark = mixRgb(rgb, [18, 12, 24], 0.36);
+    const deep = mixRgb(rgb, [10, 8, 16], 0.56);
 
-    // Outer octagon path
     const outer = new Path2D();
     outer.moveTo(x0 + cut, y0);
     outer.lineTo(x1 - cut, y0);
@@ -231,18 +264,16 @@ export class SpriteCache {
     outer.lineTo(x0, y0 + cut);
     outer.closePath();
 
-    // Base fill
     ctx.fillStyle = rgbStr(rgb);
     ctx.fill(outer);
 
-    // 4 directional crown facets
-    const inset = w * 0.24;
+    const inset = w * 0.22;
     const tx0 = x0 + inset;
     const ty0 = y0 + inset;
     const tx1 = x1 - inset;
     const ty1 = y1 - inset;
 
-    // Top facet (brightest)
+    // Top crown facet
     ctx.beginPath();
     ctx.moveTo(x0 + cut, y0);
     ctx.lineTo(x1 - cut, y0);
@@ -284,26 +315,26 @@ export class SpriteCache {
     ctx.fillStyle = rgbStr(deep);
     ctx.fill();
 
-    // Center table facet
+    // Center table
     const tableGrad = ctx.createLinearGradient(tx0, ty0, tx1, ty1);
     tableGrad.addColorStop(0, rgbStr(isLocked ? bright : light));
     tableGrad.addColorStop(1, rgbStr(rgb));
     ctx.fillStyle = tableGrad;
     ctx.fillRect(tx0, ty0, tx1 - tx0, ty1 - ty0);
 
-    // Outer outline
-    ctx.lineWidth = Math.max(1, s * (isLocked ? 0.03 : 0.055));
-    ctx.strokeStyle = isLocked
-      ? rgbStr(bright, 0.7)
-      : this.isDark
-        ? 'rgba(10, 8, 18, 0.72)'
-        : 'rgba(50, 34, 24, 0.42)';
-    ctx.stroke(outer);
-
-    // Locked sparkle glint
-    if (isLocked) {
-      const sr = w * 0.16;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    // Removable X-facet lines vs locked pearlescent glint
+    if (!isLocked) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = Math.max(1, s * 0.035);
+      ctx.beginPath();
+      ctx.moveTo(tx0, ty0);
+      ctx.lineTo(tx1, ty1);
+      ctx.moveTo(tx1, ty0);
+      ctx.lineTo(tx0, ty1);
+      ctx.stroke();
+    } else {
+      const sr = w * 0.17;
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
       ctx.beginPath();
       ctx.moveTo(cx, cy - sr);
       ctx.quadraticCurveTo(cx, cy, cx + sr, cy);
@@ -312,5 +343,13 @@ export class SpriteCache {
       ctx.quadraticCurveTo(cx, cy, cx, cy - sr);
       ctx.fill();
     }
+
+    ctx.lineWidth = Math.max(1, s * (isLocked ? 0.032 : 0.055));
+    ctx.strokeStyle = isLocked
+      ? rgbStr(bright, 0.55)
+      : this.isDark
+        ? 'rgba(8, 6, 16, 0.85)'
+        : 'rgba(36, 22, 16, 0.5)';
+    ctx.stroke(outer);
   }
 }
