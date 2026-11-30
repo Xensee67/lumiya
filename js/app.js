@@ -1,945 +1,706 @@
-import { CHAPTERS, LEVELS, getLevelById } from './data/levels.js';
-import { pickRandomQuote } from './data/quotes.js';
-import { GameBoard } from './engine/board.js';
-import { applyTheme } from './render/themes.js';
-import { CanvasRenderer } from './render/canvas-renderer.js';
-import { soundEngine } from './audio/sound-engine.js';
-import { convertPhotoToLevel } from './converter/photo-converter.js';
-import { storage } from './pwa/storage.js';
+// Lumiya v1.0 App Controller — Navigation, Splashes, Quotes, Persistence, Photo Studio & Confetti
+(function () {
+  const STORAGE_KEY = 'lumiya_v1_state';
+  const CUSTOM_KEY = 'lumiya_v1_custom_levels';
 
-let profile = null;
-let currentTheme = null;
-let activeBoard = null;
-let renderer = null;
-let activeAlbumTab = '1';
+  const QUOTES = [
+    { text: '«Творчество требует смелости отпустить суету и просто следовать за цветом.»', author: 'Анри Матисс' },
+    { text: '«Красота рождается там, где порядок встречается с тихим вдохновением.»', author: 'Леонардо да Винчи' },
+    { text: '«Великие вещи складываются из множества маленьких, бережно собранных деталей.»', author: 'Винсент Ван Гог' },
+    { text: '«Цвет — это клавиши, глаза — молоточки, а душа — рояль со множеством струн.»', author: 'Василий Кандинский' },
+    { text: '«Искусство смывает с души пыль повседневной суеты.»', author: 'Пабло Пикассо' },
+    { text: '«Спокойствие ума — лучшая мастерская для прекрасного.»', author: 'Клод Моне' },
+    { text: '«В каждой простой вещи скрыта гармония — нужно лишь не спешить её увидеть.»', author: 'Пьер Огюст Ренуар' },
+    { text: '«Терпение и любовь к мелочам превращают хаос в картину.»', author: 'Густав Климт' },
+    { text: '«Настоящий отдых — это когда руки заняты красивым делом, а мысли тихи.»', author: 'Оскар Уайльд' },
+    { text: '«Свет и цвет способны вылечить любую усталость.»', author: 'Марк Шагал' }
+  ];
 
-// Photo Studio interactive framing state
-let pendingPhotoImg = null;
-let pendingPhotoLevel = null;
-let photoGridSize = 28;
-let photoColorCount = 10;
-let photoZoom = 1.0;
-let photoPanX = 0;
-let photoPanY = 0;
-let photoDrag = null;
-let photoRebuildTimer = null;
+  let state = {
+    currentLevelId: 1,
+    completedIds: [],
+    totalGems: 0,
+    bolts: 5,
+    shuffles: 5,
+    theme: 'ceramic',
+    gemStyle: 'crystal',
+    sfx: true,
+    music: true,
+    haptic: true
+  };
 
-let toastTimer = null;
-let waitingSw = null;
+  let customLevels = [];
+  let activeLevel = null;
+  let lastScreenBeforeSettings = 'home';
+  let galleryFilter = 'all';
+  let splashTimer = null;
+  let splashAnim = null;
+  let victoryReplayTimer = null;
+  let confettiAnim = null;
+  let lastVictoryData = null;
 
-// ============================================================================
-// UI Helpers
-// ============================================================================
+  // Photo studio state
+  let photoImg = null;
+  let photoMode = 'pixel';
+  let photoGrid = 24;
+  let photoColors = 8;
+  let photoZoom = 1.0;
+  let photoPanX = 0;
+  let photoPanY = 0;
+  let photoPreviewLevel = null;
 
-function $(id) {
-  return document.getElementById(id);
-}
-
-function showScreen(screenId) {
-  document.querySelectorAll('.screen').forEach((el) => {
-    el.classList.toggle('active', el.id === screenId);
-  });
-  // Sleep Canvas rAF completely when not on the game screen (0% GPU load)
-  if (renderer) {
-    renderer.setVisible(screenId === 'screen-game');
+  // ==================== STORAGE ====================
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved) state = Object.assign(state, saved);
+    } catch (_) {}
+    try {
+      const savedCustom = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]');
+      if (Array.isArray(savedCustom)) customLevels = savedCustom;
+    } catch (_) {}
   }
-}
 
-function openModal(modalId) {
-  const el = $(modalId);
-  if (el) el.classList.add('open');
-}
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  }
 
-function closeModal(modalId) {
-  const el = $(modalId);
-  if (el) el.classList.remove('open');
-}
+  function saveCustomLevels() {
+    try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customLevels)); } catch (_) {}
+  }
 
-function showToast(msg) {
-  const el = $('toast');
-  el.textContent = msg;
-  el.classList.add('show');
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
-}
+  function showToast(msg) {
+    const el = document.getElementById('toastEl');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2200);
+  }
 
-/**
- * Renders a crisp miniature mosaic thumbnail using tight 95% cell-fill Glossy Cushion Jewels.
- */
-function renderMiniArt(canvas, level, revealed = true) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  const cell = Math.floor(Math.min(w / level.width, h / level.height));
-  const ox = Math.floor((w - cell * level.width) / 2);
-  const oy = Math.floor((h - cell * level.height) / 2);
-  const pad = Math.max(0.4, cell * 0.04);
-  const jewelW = Math.max(2, cell - pad * 2);
-  const r = Math.max(1, jewelW * 0.26);
-
-  // Crisp subtle silhouette behind active pixels
-  ctx.fillStyle = revealed ? 'rgba(35, 22, 16, 0.22)' : 'rgba(105, 86, 72, 0.12)';
-  for (let row = 0; row < level.height; row++) {
-    for (let col = 0; col < level.width; col++) {
-      if (level.grid[row][col] < 0) continue;
-      const x = ox + col * cell;
-      const y = oy + row * cell;
-      ctx.beginPath();
-      ctx.roundRect(x, y, cell, cell, r);
-      ctx.fill();
+  // ==================== HELPERS ====================
+  function drawArtThumbnail(canvas, lv, size) {
+    const ctx = canvas.getContext('2d');
+    const rows = lv.grid.length, cols = lv.grid[0].length;
+    const cell = Math.floor((size - 8) / Math.max(rows, cols));
+    const ox = Math.floor((size - cols * cell) / 2);
+    const oy = Math.floor((size - rows * cell) / 2);
+    ctx.clearRect(0, 0, size, size);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const ch = lv.grid[r][c];
+        const hex = lv.palette[ch];
+        if (!hex) continue;
+        ctx.fillStyle = hex;
+        ctx.fillRect(ox + c * cell, oy + r * cell, cell + 0.5, cell + 0.5);
+      }
     }
   }
 
-  for (let row = 0; row < level.height; row++) {
-    for (let col = 0; col < level.width; col++) {
-      const cIdx = level.grid[row][col];
-      if (cIdx < 0) continue;
-      const x = ox + col * cell + pad;
-      const y = oy + row * cell + pad;
+  function getNextBuiltInLevel() {
+    const lv = window.LUMIYA_LEVELS.find(l => l.id === state.currentLevelId);
+    return lv || window.LUMIYA_LEVELS[0];
+  }
 
-      ctx.beginPath();
-      ctx.roundRect(x, y, jewelW, jewelW, r);
+  function applyThemeAndAudio() {
+    document.body.classList.remove('theme-parchment', 'theme-velvet');
+    if (state.theme === 'parchment') document.body.classList.add('theme-parchment');
+    if (state.theme === 'velvet') document.body.classList.add('theme-velvet');
 
-      if (revealed) {
-        ctx.fillStyle = level.palette[cIdx];
-        ctx.fill();
-        // Top-left glossy jewel highlight
-        if (jewelW >= 5) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
-          ctx.beginPath();
-          ctx.roundRect(x + jewelW * 0.14, y + jewelW * 0.12, jewelW * 0.45, jewelW * 0.24, r * 0.5);
-          ctx.fill();
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.content = state.theme === 'velvet' ? '#171A26' : (state.theme === 'parchment' ? '#F4EBDA' : '#F8F2E9');
+    }
+
+    window.LumiyaGame.setAppearance({ gemStyle: state.gemStyle, isVelvet: state.theme === 'velvet' });
+    window.LumiyaAudio.setConfig('sfx', state.sfx);
+    window.LumiyaAudio.setConfig('music', state.music);
+    window.LumiyaAudio.setConfig('haptic', state.haptic);
+
+    document.getElementById('toggleSfx').classList.toggle('on', state.sfx);
+    document.getElementById('toggleMusic').classList.toggle('on', state.music);
+    document.getElementById('toggleHaptic').classList.toggle('on', state.haptic);
+    document.getElementById('gemStyleToggle').textContent = state.gemStyle === 'crystal' ? 'Кристалл' : 'Подушка';
+    document.querySelectorAll('#themeSwatches .swatch-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.theme === state.theme);
+    });
+  }
+
+  // ==================== SCREEN ROUTER ====================
+  function showScreen(id) {
+    if (splashAnim) { cancelAnimationFrame(splashAnim); splashAnim = null; }
+    if (confettiAnim) { cancelAnimationFrame(confettiAnim); confettiAnim = null; }
+    clearTimeout(splashTimer);
+
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + id).classList.add('active');
+
+    if (id === 'home') renderHome();
+    if (id === 'gallery') renderGallery();
+    if (id === 'photo') renderPhotoStudio();
+    if (id === 'play') {
+      requestAnimationFrame(() => window.LumiyaGame.resizeCanvas());
+    }
+  }
+
+  // ==================== 1. STUDIO SPLASH (МОЗАИКА-СБОРКА) ====================
+  function runStudioSplash() {
+    showScreen('studio');
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bgCv = document.getElementById('studioBgCanvas');
+    bgCv.width = bgCv.clientWidth * dpr || 390 * dpr;
+    bgCv.height = bgCv.clientHeight * dpr || 800 * dpr;
+    const bctx = bgCv.getContext('2d');
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const logoCv = document.getElementById('studioLogoCanvas');
+    logoCv.width = 276 * dpr; logoCv.height = 86 * dpr;
+    const lctx = logoCv.getContext('2d');
+    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const pattern = [
+      '1001011101001011101110111',
+      '0110010001101010001000100',
+      '0110011101011011101110111',
+      '1001010001001000101000100',
+      '1001011101001011101110111'
+    ];
+    const palette = ['#F43F5E', '#FF8C4B', '#F59E0B', '#10B981', '#38BDF8', '#A855F7'];
+    const cs = 10.2;
+    const ox = (276 - pattern[0].length * cs) / 2;
+    const oy = (86 - pattern.length * cs) / 2;
+
+    const cells = [];
+    for (let r = 0; r < pattern.length; r++) {
+      for (let c = 0; c < pattern[0].length; c++) {
+        if (pattern[r][c] === '1') {
+          const tx = ox + c * cs, ty = oy + r * cs;
+          const a = Math.atan2(ty - 43, tx - 138);
+          cells.push({
+            tx, ty,
+            sx: tx + Math.cos(a) * (66 + (c % 4) * 14),
+            sy: ty + Math.sin(a) * (52 + (r % 3) * 16),
+            delay: c * 1.2 + r * 1.5,
+            col: palette[Math.floor(c / 4.2) % palette.length]
+          });
         }
+      }
+    }
+
+    let frame = 0;
+    function easeOutBack(t) {
+      const c1 = 1.70158, c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function loop() {
+      frame++;
+      lctx.clearRect(0, 0, 276, 86);
+      for (const item of cells) {
+        const local = Math.max(0, Math.min(1, (frame - item.delay) / 22));
+        if (local <= 0) continue;
+        const e = easeOutBack(local);
+        const x = item.sx + (item.tx - item.sx) * e;
+        const y = item.sy + (item.ty - item.sy) * e;
+        lctx.globalAlpha = Math.min(1, local * 1.6);
+        window.LumiyaGame.drawFacetedGem(lctx, x, y, cs, item.col, 'crystal');
+      }
+      lctx.globalAlpha = 1;
+      if (frame < 120) splashAnim = requestAnimationFrame(loop);
+    }
+    loop();
+    splashTimer = setTimeout(runTitleSplash, 2100);
+  }
+
+  // ==================== 2. LUMIYA TITLE SPLASH ====================
+  function runTitleSplash() {
+    showScreen('title');
+    const loader = document.getElementById('titleLoaderFill');
+    loader.style.animation = 'none'; loader.offsetHeight;
+    loader.style.animation = 'loadProgress 1.8s cubic-bezier(0.22,1,0.36,1) forwards';
+    splashTimer = setTimeout(() => showScreen('home'), 1850);
+  }
+
+  // ==================== 3. QUOTE SCREEN BEFORE LEVEL ====================
+  function launchLevelWithQuote(lv) {
+    activeLevel = lv;
+    const q = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    document.getElementById('quoteText').textContent = q.text;
+    document.getElementById('quoteAuthor').textContent = q.author;
+    document.getElementById('quoteLevelLabel').textContent = lv.isCustom
+      ? `Подготовка: ${lv.name}`
+      : `Уровень ${lv.id} — ${lv.name}`;
+
+    showScreen('quote');
+    const loader = document.getElementById('quoteLoaderFill');
+    loader.style.animation = 'none'; loader.offsetHeight;
+    loader.style.animation = 'loadProgress 1.45s cubic-bezier(0.22,1,0.36,1) forwards';
+
+    const startNow = () => {
+      clearTimeout(splashTimer);
+      startGameplay(lv);
+    };
+    document.getElementById('quoteSplashTap').onclick = startNow;
+    splashTimer = setTimeout(startNow, 1500);
+  }
+
+  function startGameplay(lv) {
+    activeLevel = lv;
+    document.getElementById('playLevelTitle').textContent = lv.isCustom ? lv.name : `Уровень ${lv.id}`;
+    document.getElementById('comboPill').classList.remove('visible');
+    document.getElementById('praiseText').textContent = '';
+    document.getElementById('boltCountBadge').textContent = String(state.bolts);
+    document.getElementById('shuffleCountBadge').textContent = String(state.shuffles);
+    showScreen('play');
+    window.LumiyaGame.loadLevel(lv);
+  }
+
+  // ==================== 4. HOME ====================
+  function renderHome() {
+    const lv = getNextBuiltInLevel();
+    document.getElementById('totalGemsLabel').textContent = state.totalGems.toLocaleString('ru-RU');
+    document.getElementById('homeChapterTag').textContent = `Глава ${lv.chapter} • ${lv.chapterName}`;
+    document.getElementById('homeGridTag').textContent = `${lv.grid[0].length} × ${lv.grid.length} • ${Object.keys(lv.palette).length} оттенков`;
+    document.getElementById('homeLevelTitle').textContent = `Уровень ${lv.id} — ${lv.name}`;
+    document.getElementById('homePlayLabel').textContent = `Играть — Уровень ${lv.id}`;
+    drawArtThumbnail(document.getElementById('homePreviewCanvas'), lv, 184);
+
+    // Chapter progress (5 levels per chapter)
+    const chLevels = window.LUMIYA_LEVELS.filter(x => x.chapter === lv.chapter);
+    const doneInCh = chLevels.filter(x => state.completedIds.includes(x.id)).length;
+    document.getElementById('homeChapterProgressText').textContent = `${doneInCh} / ${chLevels.length} артов`;
+    const bar = document.getElementById('homeSegBar');
+    bar.innerHTML = '';
+    chLevels.forEach((_, idx) => {
+      const seg = document.createElement('div');
+      seg.className = 'seg' + (idx < doneInCh ? ' done' : '');
+      bar.appendChild(seg);
+    });
+  }
+
+  // ==================== 5. TRAY & PRAISE UI ====================
+  function renderTrayUI(info) {
+    const grid = document.getElementById('trayGrid');
+    grid.style.gridTemplateColumns = `repeat(${info.cols}, 1fr)`;
+    grid.innerHTML = '';
+    for (let i = 0; i < info.capacity; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'tray-slot';
+      const key = info.tray[i];
+      if (key) {
+        if (key === info.selectedColor) slot.classList.add('selected-color');
+        const gem = document.createElement('div');
+        gem.className = 'tray-gem';
+        gem.style.background = info.palette[key];
+        gem.style.boxShadow = 'inset 1.5px 1.5px 2px rgba(255,255,255,0.48), inset -1.5px -1.5px 2px rgba(0,0,0,0.24)';
+        slot.appendChild(gem);
+        slot.addEventListener('click', () => window.LumiyaGame.selectTrayColor(key));
+      }
+      grid.appendChild(slot);
+    }
+
+    const hint = document.getElementById('trayHint');
+    if (info.selectedColor) {
+      hint.textContent = 'Цвет выбран — нажми на подсвеченный открытый слот на арте';
+    } else if (info.tray.length === 0) {
+      hint.textContent = 'Нажми на группу 3D-бусин на арте, чтобы убрать их в ряды';
+    } else if (info.tray.length >= info.capacity) {
+      hint.textContent = 'Ряды заполнены — выбери цвет внизу и верни его на арт';
+    } else {
+      hint.textContent = 'Выбери цвет в рядах или сними ещё бусины с поля';
+    }
+  }
+
+  // ==================== 6. VICTORY & CONFETTI ====================
+  function openVictory(data) {
+    lastVictoryData = data;
+    const lv = data.level;
+    state.totalGems += data.totalGems;
+    if (!lv.isCustom && !state.completedIds.includes(lv.id)) {
+      state.completedIds.push(lv.id);
+      if (state.completedIds.length % 3 === 0) {
+        state.bolts++;
+        state.shuffles++;
+      }
+    }
+    if (!lv.isCustom && lv.id >= state.currentLevelId) {
+      state.currentLevelId = Math.min(window.LUMIYA_LEVELS.length, lv.id + 1);
+    }
+    saveState();
+
+    document.getElementById('victoryGemsLabel').textContent = `Самоцветы: +${data.totalGems}`;
+    document.getElementById('victoryArtName').textContent = lv.name;
+    document.getElementById('victoryNextBtn').textContent = lv.isCustom
+      ? 'Вернуться в галерею'
+      : `Уровень ${state.currentLevelId}`;
+
+    showScreen('victory');
+    playMosaicReplay();
+    runConfetti();
+  }
+
+  function playMosaicReplay() {
+    if (!lastVictoryData) return;
+    if (victoryReplayTimer) clearInterval(victoryReplayTimer);
+    const cv = document.getElementById('victoryCanvas');
+    const ctx = cv.getContext('2d');
+    const lv = lastVictoryData.level;
+    const order = lastVictoryData.placedOrder;
+    const rows = lv.grid.length, cols = lv.grid[0].length;
+    const size = 220;
+    const cell = Math.floor((size - 8) / Math.max(rows, cols));
+    const ox = Math.floor((size - cols * cell) / 2);
+    const oy = Math.floor((size - rows * cell) / 2);
+
+    ctx.clearRect(0, 0, size, size);
+    let idx = 0;
+    const stepSize = Math.max(3, Math.ceil(order.length / 42));
+    victoryReplayTimer = setInterval(() => {
+      for (let i = 0; i < stepSize && idx < order.length; i++, idx++) {
+        const pt = order[idx];
+        const hex = lv.palette[lv.grid[pt.r][pt.c]];
+        ctx.fillStyle = hex;
+        ctx.fillRect(ox + pt.c * cell, oy + pt.r * cell, cell + 0.5, cell + 0.5);
+      }
+      if (idx >= order.length) {
+        clearInterval(victoryReplayTimer);
+        drawArtThumbnail(cv, lv, size);
+      }
+    }, 24);
+  }
+
+  function runConfetti() {
+    const cv = document.getElementById('confettiCanvas');
+    cv.width = cv.clientWidth || 380;
+    cv.height = cv.clientHeight || 720;
+    const ctx = cv.getContext('2d');
+    const colors = ['#FF8C4B', '#F43F5E', '#38BDF8', '#10B981', '#FBBF24', '#A855F7'];
+    const bits = Array.from({ length: 55 }, () => ({
+      x: Math.random() * cv.width,
+      y: -20 - Math.random() * 240,
+      vx: (Math.random() - 0.5) * 2.2,
+      vy: 2.2 + Math.random() * 2.8,
+      rot: Math.random() * 6,
+      vrot: (Math.random() - 0.5) * 0.16,
+      w: 6 + Math.random() * 5,
+      h: 4 + Math.random() * 4,
+      col: colors[Math.floor(Math.random() * colors.length)]
+    }));
+    let frames = 0;
+    function tick() {
+      frames++;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      for (const b of bits) {
+        b.x += b.vx; b.y += b.vy; b.rot += b.vrot;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rot);
+        ctx.fillStyle = b.col;
+        ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.restore();
+      }
+      if (frames < 180) confettiAnim = requestAnimationFrame(tick);
+      else ctx.clearRect(0, 0, cv.width, cv.height);
+    }
+    tick();
+  }
+
+  // ==================== 7. GALLERY ====================
+  function renderGallery() {
+    const builtIn = window.LUMIYA_LEVELS;
+    document.getElementById('galleryCountLabel').textContent = `${state.completedIds.length} / ${builtIn.length}`;
+    const grid = document.getElementById('albumGrid');
+    grid.innerHTML = '';
+
+    const items = [];
+    if (galleryFilter !== 'photo') {
+      builtIn.forEach(lv => {
+        const isDone = state.completedIds.includes(lv.id);
+        if (galleryFilter === 'done' && !isDone) return;
+        items.push({ lv, badge: isDone ? 'Собран' : `Ур. ${lv.id}`, cls: isDone ? 'done' : 'curr' });
+      });
+    }
+    if (galleryFilter === 'all' || galleryFilter === 'photo') {
+      customLevels.forEach(lv => {
+        items.push({ lv, badge: 'Фото', cls: 'photo' });
+      });
+    }
+
+    if (items.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:34px 12px;color:var(--ink-muted);font-size:13.5px;font-weight:700;">Здесь пока пусто — соберите уровень или создайте мозаику из своего фото.</div>`;
+      return;
+    }
+
+    items.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'album-card';
+      card.innerHTML = `
+        <span class="album-badge ${item.cls}">${item.badge}</span>
+        <canvas width="124" height="124"></canvas>
+        <div class="album-name">${item.lv.name}</div>
+      `;
+      drawArtThumbnail(card.querySelector('canvas'), item.lv, 124);
+      card.addEventListener('click', () => {
+        window.LumiyaAudio.playTap();
+        launchLevelWithQuote(item.lv);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  // ==================== 8. PHOTO STUDIO ====================
+  function ensureDefaultSamplePhoto() {
+    if (photoImg) return;
+    // Generate warm sunset sample image so studio is immediately interactive before uploading
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#363E76'); g.addColorStop(0.55, '#DC6A7A'); g.addColorStop(1, '#FAC985');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#FFF5CC'; ctx.beginPath(); ctx.arc(172, 86, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#573B68'; ctx.beginPath(); ctx.moveTo(0, 190); ctx.lineTo(82, 112); ctx.lineTo(175, 195); ctx.lineTo(256, 136); ctx.lineTo(256, 256); ctx.lineTo(0, 256); ctx.fill();
+    ctx.fillStyle = '#2B2240'; ctx.beginPath(); ctx.moveTo(0, 214); ctx.lineTo(64, 168); ctx.lineTo(144, 224); ctx.lineTo(212, 174); ctx.lineTo(256, 208); ctx.lineTo(256, 256); ctx.lineTo(0, 256); ctx.fill();
+    photoImg = c;
+  }
+
+  function renderPhotoStudio() {
+    ensureDefaultSamplePhoto();
+    const cv = document.getElementById('photoPreviewCanvas');
+    const ctx = cv.getContext('2d');
+    const size = 210;
+    ctx.clearRect(0, 0, size, size);
+
+    if (photoMode === 'orig') {
+      const minDim = Math.min(photoImg.width, photoImg.height);
+      const crop = minDim / photoZoom;
+      const maxX = Math.max(0, (photoImg.width - crop) / 2);
+      const maxY = Math.max(0, (photoImg.height - crop) / 2);
+      const sx = (photoImg.width - crop) / 2 - photoPanX * maxX;
+      const sy = (photoImg.height - crop) / 2 - photoPanY * maxY;
+      ctx.drawImage(photoImg, sx, sy, crop, crop, 0, 0, size, size);
+    } else {
+      photoPreviewLevel = window.LumiyaPhoto.convertImageToLevel(photoImg, {
+        gridSize: photoGrid,
+        numColors: photoColors,
+        zoom: photoZoom,
+        panX: photoPanX,
+        panY: photoPanY,
+        name: document.getElementById('photoNameInput').value.trim() || 'Моя фото-мозаика'
+      });
+      drawArtThumbnail(cv, photoPreviewLevel, size);
+    }
+  }
+
+  // ==================== WIRE EVENTS ====================
+  function bindEvents() {
+    // Fast-forward splashes on tap
+    document.getElementById('studioSplashTap').addEventListener('click', () => { window.LumiyaAudio.unlock(); runTitleSplash(); });
+    document.getElementById('titleSplashTap').addEventListener('click', () => { window.LumiyaAudio.unlock(); showScreen('home'); });
+
+    // Bottom navigation
+    document.querySelectorAll('[data-goto]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        window.LumiyaAudio.unlock();
+        window.LumiyaAudio.playTap();
+        showScreen(btn.dataset.goto);
+      });
+    });
+
+    // Home & Play buttons
+    document.getElementById('homePlayBtn').addEventListener('click', () => {
+      window.LumiyaAudio.unlock();
+      window.LumiyaAudio.playTap();
+      launchLevelWithQuote(getNextBuiltInLevel());
+    });
+    document.getElementById('homeSettingsBtn').addEventListener('click', () => {
+      lastScreenBeforeSettings = 'home';
+      window.LumiyaAudio.playTap();
+      showScreen('settings');
+    });
+    document.getElementById('playSettingsBtn').addEventListener('click', () => {
+      lastScreenBeforeSettings = 'play';
+      window.LumiyaAudio.playTap();
+      showScreen('settings');
+    });
+    document.getElementById('playBackBtn').addEventListener('click', () => {
+      window.LumiyaAudio.playTap();
+      showScreen('home');
+    });
+    document.getElementById('settingsBackBtn').addEventListener('click', () => {
+      window.LumiyaAudio.playTap();
+      showScreen(lastScreenBeforeSettings);
+    });
+
+    // Boosters
+    document.getElementById('boosterBoltBtn').addEventListener('click', () => {
+      if (state.bolts <= 0) { showToast('Пройди ещё 3 уровня для пополнения молний'); return; }
+      if (window.LumiyaGame.useLightningBooster()) {
+        state.bolts--;
+        document.getElementById('boltCountBadge').textContent = String(state.bolts);
+        saveState();
+      }
+    });
+    document.getElementById('boosterShuffleBtn').addEventListener('click', () => {
+      if (state.shuffles <= 0) { showToast('Пройди ещё 3 уровня для пополнения перемешиваний'); return; }
+      if (window.LumiyaGame.useShuffleBooster()) {
+        state.shuffles--;
+        document.getElementById('shuffleCountBadge').textContent = String(state.shuffles);
+        saveState();
+        showToast('Бусины перемешаны');
+      }
+    });
+
+    // Victory
+    document.getElementById('replayMosaicBtn').addEventListener('click', () => {
+      window.LumiyaAudio.playTap();
+      playMosaicReplay();
+    });
+    document.getElementById('victoryNextBtn').addEventListener('click', () => {
+      window.LumiyaAudio.playTap();
+      if (lastVictoryData && lastVictoryData.level.isCustom) {
+        showScreen('gallery');
       } else {
-        const showHint = (row + col) % 5 === 0;
-        ctx.fillStyle = showHint ? level.palette[cIdx] : 'rgba(130, 108, 92, 0.24)';
-        ctx.globalAlpha = showHint ? 0.72 : 1;
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        launchLevelWithQuote(getNextBuiltInLevel());
       }
-    }
-  }
-}
-
-// ============================================================================
-// Splash -> Quote ("Нить бусин") -> Menu Flow
-// ============================================================================
-
-async function runOpeningSequence() {
-  showScreen('screen-splash');
-
-  const { index, quote } = pickRandomQuote(profile.lastQuoteIndex);
-  profile.lastQuoteIndex = index;
-  storage.save(profile);
-  $('quote-text').textContent = `«${quote.text}»`;
-
-  const reduced = profile.settings.reducedMotion;
-  await wait(reduced ? 650 : 1350);
-
-  showScreen('screen-quote');
-  const beads = Array.from(document.querySelectorAll('#quote-beads .load-bead'));
-  beads.forEach((b) => b.classList.remove('lit'));
-
-  const stepDelay = reduced ? 80 : 200;
-  for (let i = 0; i < beads.length; i++) {
-    await wait(stepDelay);
-    beads[i].classList.add('lit');
-  }
-
-  await wait(reduced ? 180 : 380);
-  renderMenu();
-  showScreen('screen-menu');
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-// ============================================================================
-// Redesigned Main Menu ("Стол мастера")
-// ============================================================================
-
-function getActiveChapter() {
-  const curId = Number(profile.currentLevelId) || 1;
-  return CHAPTERS.find((ch) => ch.levelIds.includes(curId)) || CHAPTERS[0];
-}
-
-function renderMenu() {
-  const chapter = getActiveChapter();
-  const curLevel = getLevelById(profile.currentLevelId, profile.customLevels);
-
-  $('menu-chapter-roman').textContent = chapter.roman;
-  $('menu-chapter-title').textContent = chapter.title;
-
-  const solvedMain = LEVELS.filter((l) => Boolean(profile.completedLevels[l.id])).length;
-  $('menu-progress-pill').textContent = `${solvedMain} / ${LEVELS.length}`;
-
-  // 10-bead progress thread
-  const beadsWrap = $('chapter-beads');
-  beadsWrap.innerHTML = '';
-  chapter.levelIds.forEach((lvlId, idx) => {
-    const bead = document.createElement('button');
-    bead.type = 'button';
-    bead.className = 'prog-bead';
-    if (idx === chapter.levelIds.length - 1) bead.classList.add('milestone');
-    if (profile.completedLevels[lvlId]) bead.classList.add('done');
-    if (String(lvlId) === String(profile.currentLevelId)) bead.classList.add('current');
-    bead.title = `Уровень ${lvlId}`;
-    bead.addEventListener('click', () => {
-      soundEngine.playSoftTap();
-      startLevel(lvlId);
     });
-    beadsWrap.appendChild(bead);
-  });
 
-  // Showcase Easel preview
-  const isCompleted = Boolean(profile.completedLevels[curLevel.id]);
-  renderMiniArt($('easel-preview'), curLevel, isCompleted);
-  $('easel-level-tag').textContent = curLevel.isCustom ? 'Своё фото' : `Узор ${curLevel.id}`;
-  $('easel-art-name').textContent = curLevel.title;
-  $('easel-milestone-badge').classList.toggle('hidden', !curLevel.isMilestone);
-  $('btn-play-label').textContent = curLevel.isCustom
-    ? `Собрать · ${curLevel.title}`
-    : isCompleted
-      ? `Повторить · ${curLevel.id}`
-      : `Играть · ${curLevel.id}`;
-
-  // Miniature completed shelf (last 4 completed artworks)
-  const shelfRow = $('shelf-row');
-  shelfRow.innerHTML = '';
-  const completedEntries = Object.entries(profile.completedLevels)
-    .sort((a, b) => (b[1].completedAt || 0) - (a[1].completedAt || 0))
-    .slice(0, 4);
-
-  for (let i = 0; i < 4; i++) {
-    if (i < completedEntries.length) {
-      const [lvlId] = completedEntries[i];
-      const lvl = getLevelById(lvlId, profile.customLevels);
-      const frame = document.createElement('button');
-      frame.type = 'button';
-      frame.className = 'shelf-frame';
-      frame.setAttribute('aria-label', lvl.title);
-      const cv = document.createElement('canvas');
-      cv.width = 96;
-      cv.height = 96;
-      renderMiniArt(cv, lvl, true);
-      frame.appendChild(cv);
-      frame.addEventListener('click', () => {
-        soundEngine.playSoftTap();
-        startLevel(lvl.id);
+    // Gallery filters
+    document.querySelectorAll('#galleryFilters .filter-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        galleryFilter = btn.dataset.filter;
+        document.querySelectorAll('#galleryFilters .filter-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderGallery();
       });
-      shelfRow.appendChild(frame);
-    } else {
-      const empty = document.createElement('div');
-      empty.className = 'shelf-frame empty';
-      shelfRow.appendChild(empty);
-    }
-  }
-}
-
-// ============================================================================
-// Full-Screen Album View
-// ============================================================================
-
-function renderAlbumScreen() {
-  document.querySelectorAll('[data-album-tab]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.albumTab === activeAlbumTab);
-  });
-
-  const grid = $('album-grid');
-  grid.innerHTML = '';
-
-  let list = [];
-  if (activeAlbumTab === 'custom') {
-    list = profile.customLevels;
-  } else {
-    const chNum = Number(activeAlbumTab);
-    list = LEVELS.filter((l) => l.chapter === chNum);
-  }
-
-  if (list.length === 0) {
-    const empty = document.createElement('div');
-    empty.style.gridColumn = '1 / -1';
-    empty.style.textAlign = 'center';
-    empty.style.padding = '36px 16px';
-    empty.style.color = 'var(--text-muted)';
-    empty.textContent = 'Здесь появятся мозаики, созданные из твоих фотографий';
-    grid.appendChild(empty);
-    return;
-  }
-
-  list.forEach((lvl) => {
-    const done = Boolean(profile.completedLevels[lvl.id]);
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'album-tile' + (lvl.isMilestone ? ' milestone' : '');
-
-    if (done || lvl.isCustom) {
-      const cv = document.createElement('canvas');
-      cv.width = 108;
-      cv.height = 108;
-      renderMiniArt(cv, lvl, done || lvl.isCustom);
-      tile.appendChild(cv);
-    } else {
-      const num = document.createElement('div');
-      num.className = 'album-tile-num serif';
-      num.textContent = lvl.id;
-      tile.appendChild(num);
-    }
-
-    const label = document.createElement('div');
-    label.className = 'album-tile-label';
-    label.textContent = lvl.title;
-    tile.appendChild(label);
-
-    tile.addEventListener('click', () => {
-      soundEngine.playSoftTap();
-      startLevel(lvl.id);
     });
-    grid.appendChild(tile);
-  });
-}
 
-// ============================================================================
-// Gameplay Controller (True Placement Agency)
-// ============================================================================
-
-function initRenderer() {
-  if (renderer) return;
-  const stage = $('canvas-stage');
-  renderer = new CanvasRenderer($('canvas-static'), $('canvas-fx'), {
-    onBoardTap: (r, c) => handleBoardTap(r, c),
-    onTraySelect: () => soundEngine.playSoftTap(),
-    onTrayPlaceAt: (color, r, c) => handleTrayPlaceAt(color, r, c),
-    onClusterDragToTarget: (clusterId, r, c) => handleClusterDragToTarget(clusterId, r, c),
-    onBeadSound: (step, isLock) => soundEngine.playBeadNote(step, isLock),
-    onWinVisualComplete: () => handleVictory()
-  });
-
-  renderer.setConfig({
-    theme: currentTheme,
-    gemCut: profile.settings.gemCut,
-    reducedMotion: profile.settings.reducedMotion
-  });
-
-  const ro = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const { width, height } = entry.contentRect;
-      renderer.resize(width, height);
-    }
-  });
-  ro.observe(stage);
-}
-
-function startLevel(levelId) {
-  const level = getLevelById(levelId, profile.customLevels);
-  if (!level.isCustom) {
-    profile.currentLevelId = level.id;
-    storage.save(profile);
-  }
-
-  initRenderer();
-  activeBoard = new GameBoard(level);
-  renderer.setBoard(activeBoard);
-
-  showScreen('screen-game');
-
-  const rect = $('canvas-stage').getBoundingClientRect();
-  if (rect.width > 0 && rect.height > 0) {
-    renderer.resize(rect.width, rect.height);
-  }
-
-  $('game-level-name').textContent = level.isCustom
-    ? level.title
-    : `Уровень ${level.id} · ${level.title}`;
-
-  updateGameHud();
-}
-
-function updateGameHud() {
-  if (!activeBoard) return;
-  const pct = Math.round(activeBoard.getProgressRatio() * 100);
-  $('game-progress-fill').style.width = `${pct}%`;
-
-  const b = profile.boosters;
-  $('cnt-undo').textContent = b.undo;
-  $('cnt-hint').textContent = b.hint;
-  $('cnt-row').textContent = b.extraRow;
-  $('cnt-tidy').textContent = b.autoTidy;
-
-  $('btn-boost-undo').classList.toggle('depleted', b.undo <= 0);
-  $('btn-boost-hint').classList.toggle('depleted', b.hint <= 0);
-  $('btn-boost-row').classList.toggle('depleted', b.extraRow <= 0 || activeBoard.extraRowUsed);
-  $('btn-boost-tidy').classList.toggle('depleted', b.autoTidy <= 0);
-}
-
-function handleBoardTap(r, c) {
-  if (!activeBoard) return;
-  const res = activeBoard.tapBoardCell(r, c);
-  if (!res.ok) {
-    if (res.reason === 'tray-full') {
-      soundEngine.playBlockedThud();
-      renderer.triggerMoveAnimation(res);
-      showToast('Лоток полон — расставь самоцветы или добавь ряд');
-    }
-    return;
-  }
-
-  soundEngine.vibrate(9);
-  renderer.triggerMoveAnimation(res);
-  updateGameHud();
-}
-
-function handleTrayPlaceAt(color, r, c) {
-  if (!activeBoard) return false;
-  const res = activeBoard.placeTrayColorAt(color, r, c);
-  if (!res.ok) {
-    if (res.reason === 'wrong-color') {
-      soundEngine.playBlockedThud();
-      showToast('Этот цвет подходит к другим лункам');
-    } else if (res.reason === 'no-open-targets') {
-      soundEngine.playBlockedThud();
-      showToast('Сначала открой лунки этого цвета на холсте');
-    } else {
-      soundEngine.playBlockedThud();
-    }
-    return false;
-  }
-
-  soundEngine.vibrate(10);
-  renderer.triggerMoveAnimation(res);
-  updateGameHud();
-  return true;
-}
-
-function handleClusterDragToTarget(clusterId, r, c) {
-  if (!activeBoard) return false;
-  const res = activeBoard.dragClusterToTarget(clusterId, r, c);
-  if (!res.ok) {
-    if (res.reason === 'tray-full') {
-      soundEngine.playBlockedThud();
-      renderer.triggerMoveAnimation(res);
-      showToast('Лоток полон — расставь самоцветы или добавь ряд');
-    } else {
-      soundEngine.playBlockedThud();
-    }
-    return false;
-  }
-
-  soundEngine.playDirectCallout();
-  renderer.triggerMoveAnimation(res);
-  updateGameHud();
-  return true;
-}
-
-function handleVictory() {
-  if (!activeBoard) return;
-  soundEngine.playWinChord();
-
-  const lvl = activeBoard.level;
-  const alreadyCompleted = Boolean(profile.completedLevels[lvl.id]);
-  profile.completedLevels[lvl.id] = {
-    completedAt: Date.now(),
-    moves: activeBoard.moves,
-    timeSec: activeBoard.getElapsedSeconds()
-  };
-
-  const rewardPool = ['undo', 'hint', 'extraRow', 'autoTidy'];
-  const rewardLabels = {
-    undo: 'Отмена',
-    hint: 'Подсказка',
-    extraRow: 'Доп. ряд',
-    autoTidy: 'Авто-уборка'
-  };
-  const rewardCount = lvl.isMilestone ? 2 : 1;
-  const chosenKey = rewardPool[Object.keys(profile.completedLevels).length % rewardPool.length];
-  if (!alreadyCompleted) {
-    profile.boosters[chosenKey] += rewardCount;
-    $('win-reward-pill').textContent = `+${rewardCount} · ${rewardLabels[chosenKey]}`;
-  } else {
-    $('win-reward-pill').textContent = 'Узор обновлён в коллекции';
-  }
-
-  if (!lvl.isCustom) {
-    const nextLvl = LEVELS.find((l) => l.id === lvl.id + 1);
-    if (nextLvl) {
-      profile.currentLevelId = nextLvl.id;
-    }
-  }
-
-  storage.save(profile);
-  renderMiniArt($('win-preview'), lvl, true);
-  $('win-level-title').textContent = lvl.title;
-
-  const hasNext = !lvl.isCustom && Boolean(LEVELS.find((l) => l.id === lvl.id + 1));
-  $('btn-win-next').classList.toggle('hidden', !hasNext);
-
-  openModal('modal-win');
-}
-
-// ============================================================================
-// Boosters
-// ============================================================================
-
-function bindBoosters() {
-  $('btn-boost-undo').addEventListener('click', () => {
-    if (!activeBoard) return;
-    if (profile.boosters.undo <= 0) {
-      soundEngine.playBlockedThud();
-      showToast('Отмена накопится за пройденные уровни');
-      return;
-    }
-    const res = activeBoard.useUndo();
-    if (!res.ok) {
-      showToast('Нечего отменять');
-      return;
-    }
-    profile.boosters.undo--;
-    storage.save(profile);
-    soundEngine.playSoftTap();
-    renderer.triggerMoveAnimation(res);
-    updateGameHud();
-  });
-
-  $('btn-boost-hint').addEventListener('click', () => {
-    if (!activeBoard) return;
-    if (profile.boosters.hint <= 0) {
-      soundEngine.playBlockedThud();
-      showToast('Подсказка накопится за пройденные уровни');
-      return;
-    }
-    const hint = activeBoard.getHint();
-    if (hint.type === 'extraRow') {
-      showToast('Лоток переполнен — поможет «Доп. ряд» или «Отмена»');
-      return;
-    }
-    profile.boosters.hint--;
-    storage.save(profile);
-    soundEngine.playSoftTap();
-    renderer.setHint(hint);
-    updateGameHud();
-    showToast(
-      hint.type === 'tray'
-        ? 'Перенеси подсвеченный цвет из лотка в открытые лунки'
-        : 'Подсветили лучший кластер на холсте'
-    );
-  });
-
-  $('btn-boost-row').addEventListener('click', () => {
-    if (!activeBoard) return;
-    if (activeBoard.extraRowUsed) {
-      showToast('Дополнительный ряд уже открыт');
-      return;
-    }
-    if (profile.boosters.extraRow <= 0) {
-      soundEngine.playBlockedThud();
-      showToast('Доп. ряд накопится за пройденные уровни');
-      return;
-    }
-    const res = activeBoard.useExtraRow();
-    if (res.ok) {
-      profile.boosters.extraRow--;
-      storage.save(profile);
-      soundEngine.playSoftTap();
-      renderer.triggerMoveAnimation(res);
-      updateGameHud();
-      showToast('Открыт дополнительный ряд лотка (+15 мест)');
-    }
-  });
-
-  $('btn-boost-tidy').addEventListener('click', () => {
-    if (!activeBoard) return;
-    if (profile.boosters.autoTidy <= 0) {
-      soundEngine.playBlockedThud();
-      showToast('Авто-уборка накопится за пройденные уровни');
-      return;
-    }
-    const res = activeBoard.useAutoTidy();
-    if (!res.ok) {
-      soundEngine.playBlockedThud();
-      showToast('В лотке пока нет бусин с открытыми лунками');
-      return;
-    }
-    profile.boosters.autoTidy--;
-    storage.save(profile);
-    renderer.triggerMoveAnimation(res);
-    updateGameHud();
-  });
-}
-
-// ============================================================================
-// Full-Screen Photo Studio ("Мозаика из фото") with Interactive Pan & Zoom
-// ============================================================================
-
-function schedulePhotoPreview(immediate = false) {
-  if (!pendingPhotoImg) return;
-  if (photoRebuildTimer) clearTimeout(photoRebuildTimer);
-  const run = () => {
-    pendingPhotoLevel = convertPhotoToLevel(pendingPhotoImg, {
-      gridSize: photoGridSize,
-      colorCount: photoColorCount,
-      zoom: photoZoom,
-      panX: photoPanX,
-      panY: photoPanY,
-      title: `Фото #${profile.customLevels.length + 1}`
-    });
-    $('photo-stage-wrap').classList.remove('hidden');
-    $('photo-zoom-row').classList.remove('hidden');
-    $('photo-placeholder-text').classList.add('hidden');
-    $('btn-start-photo-level').classList.remove('hidden');
-    renderMiniArt($('photo-preview-canvas'), pendingPhotoLevel, true);
-  };
-  if (immediate) {
-    run();
-  } else {
-    photoRebuildTimer = setTimeout(run, 65);
-  }
-}
-
-function bindPhotoStudio() {
-  $('btn-choose-photo').addEventListener('click', () => {
-    $('photo-file-input').click();
-  });
-
-  $('photo-file-input').addEventListener('change', (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      pendingPhotoImg = img;
-      photoZoom = 1.0;
-      photoPanX = 0;
-      photoPanY = 0;
-      $('photo-zoom-slider').value = '1';
-      $('photo-zoom-val').textContent = '1.0×';
-      URL.revokeObjectURL(url);
-      schedulePhotoPreview(true);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      showToast('Не удалось открыть это изображение');
-    };
-    img.src = url;
-    ev.target.value = '';
-  });
-
-  // Interactive finger pan on the preview canvas
-  const previewCanvas = $('photo-preview-canvas');
-  previewCanvas.addEventListener('pointerdown', (ev) => {
-    if (!pendingPhotoImg) return;
-    ev.preventDefault();
-    photoDrag = {
-      pointerId: ev.pointerId,
-      startX: ev.clientX,
-      startY: ev.clientY,
-      origPanX: photoPanX,
-      origPanY: photoPanY
-    };
-    try {
-      previewCanvas.setPointerCapture(ev.pointerId);
-    } catch (_) {}
-  });
-
-  previewCanvas.addEventListener('pointermove', (ev) => {
-    if (!photoDrag || ev.pointerId !== photoDrag.pointerId) return;
-    const rect = previewCanvas.getBoundingClientRect();
-    const dx = (ev.clientX - photoDrag.startX) / Math.max(120, rect.width * 0.5);
-    const dy = (ev.clientY - photoDrag.startY) / Math.max(120, rect.height * 0.5);
-    photoPanX = Math.max(-1, Math.min(1, photoDrag.origPanX + dx));
-    photoPanY = Math.max(-1, Math.min(1, photoDrag.origPanY + dy));
-    schedulePhotoPreview(false);
-  });
-
-  const endPan = (ev) => {
-    if (!photoDrag || ev.pointerId !== photoDrag.pointerId) return;
-    photoDrag = null;
-    try {
-      previewCanvas.releasePointerCapture(ev.pointerId);
-    } catch (_) {}
-    schedulePhotoPreview(true);
-  };
-  previewCanvas.addEventListener('pointerup', endPan);
-  previewCanvas.addEventListener('pointercancel', endPan);
-
-  $('photo-zoom-slider').addEventListener('input', (ev) => {
-    photoZoom = parseFloat(ev.target.value) || 1.0;
-    $('photo-zoom-val').textContent = `${photoZoom.toFixed(1)}×`;
-    schedulePhotoPreview(false);
-  });
-
-  document.querySelectorAll('[data-photo-grid] .chip').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      photoGridSize = Number(btn.dataset.val);
-      document.querySelectorAll('[data-photo-grid] .chip').forEach((b) => b.classList.toggle('active', b === btn));
-      soundEngine.playSoftTap();
-      schedulePhotoPreview(true);
-    });
-  });
-
-  document.querySelectorAll('[data-photo-colors] .chip').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      photoColorCount = Number(btn.dataset.val);
-      document.querySelectorAll('[data-photo-colors] .chip').forEach((b) => b.classList.toggle('active', b === btn));
-      soundEngine.playSoftTap();
-      schedulePhotoPreview(true);
-    });
-  });
-
-  $('btn-start-photo-level').addEventListener('click', () => {
-    if (!pendingPhotoLevel) return;
-    profile.customLevels.unshift(pendingPhotoLevel);
-    if (profile.customLevels.length > 24) profile.customLevels.pop();
-    storage.save(profile);
-    const lvlId = pendingPhotoLevel.id;
-    soundEngine.playSoftTap();
-    startLevel(lvlId);
-  });
-}
-
-// ============================================================================
-// Full-Screen Settings & Themes (Instant Zero-Lag Switching)
-// ============================================================================
-
-function syncSettingsUI() {
-  const s = profile.settings;
-  document.querySelectorAll('[data-set-theme]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.setTheme === s.theme);
-  });
-  document.querySelectorAll('[data-set-cut]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.setCut === s.gemCut);
-  });
-  $('toggle-sound').classList.toggle('on', s.soundEnabled);
-  $('toggle-music').classList.toggle('on', s.musicEnabled);
-  $('toggle-silent-audio').classList.toggle('on', s.silentModeAudio);
-  $('toggle-haptics').classList.toggle('on', s.hapticsEnabled);
-  $('toggle-reduced-motion').classList.toggle('on', s.reducedMotion);
-}
-
-function bindSettings() {
-  document.querySelectorAll('[data-set-theme]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      profile.settings.theme = btn.dataset.setTheme;
-      currentTheme = applyTheme(profile.settings.theme);
-      if (renderer) renderer.setConfig({ theme: currentTheme });
-      syncSettingsUI();
-      storage.save(profile);
-      soundEngine.playSoftTap();
-    });
-  });
-
-  document.querySelectorAll('[data-set-cut]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      profile.settings.gemCut = btn.dataset.setCut;
-      if (renderer) renderer.setConfig({ gemCut: profile.settings.gemCut });
-      syncSettingsUI();
-      storage.save(profile);
-      soundEngine.playSoftTap();
-    });
-  });
-
-  const bindToggle = (id, key, onChange) => {
-    $(id).addEventListener('click', () => {
-      profile.settings[key] = !profile.settings[key];
-      syncSettingsUI();
-      storage.save(profile);
-      if (onChange) onChange(profile.settings[key]);
-      soundEngine.playSoftTap();
-    });
-  };
-
-  bindToggle('toggle-sound', 'soundEnabled', (v) => soundEngine.setSettings({ soundEnabled: v }));
-  bindToggle('toggle-music', 'musicEnabled', (v) => soundEngine.setSettings({ musicEnabled: v }));
-  bindToggle('toggle-silent-audio', 'silentModeAudio', (v) => soundEngine.setSettings({ silentModeAudio: v }));
-  bindToggle('toggle-haptics', 'hapticsEnabled', (v) => soundEngine.setSettings({ hapticsEnabled: v }));
-  bindToggle('toggle-reduced-motion', 'reducedMotion', (v) => {
-    if (renderer) renderer.setConfig({ reducedMotion: v });
-  });
-
-  $('btn-export-backup').addEventListener('click', () => {
-    const json = storage.exportBackup(profile);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lumiya-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Резервная копия сохранена');
-  });
-
-  $('btn-import-backup').addEventListener('click', () => {
-    $('backup-file-input').click();
-  });
-
-  $('backup-file-input').addEventListener('change', async (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    if (!file) return;
-    try {
-      const text = await file.text();
-      profile = storage.parseBackup(text);
-      await storage.save(profile);
-      currentTheme = applyTheme(profile.settings.theme);
-      soundEngine.setSettings(profile.settings);
-      if (renderer) {
-        renderer.setConfig({
-          theme: currentTheme,
-          gemCut: profile.settings.gemCut,
-          reducedMotion: profile.settings.reducedMotion
-        });
-      }
-      syncSettingsUI();
-      renderMenu();
-      showToast('Прогресс восстановлен');
-    } catch (_) {
-      showToast('Не удалось прочитать файл резервной копии');
-    }
-    ev.target.value = '';
-  });
-}
-
-// ============================================================================
-// Service Worker Registration (Safe Update Flow)
-// ============================================================================
-
-function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-  window.addEventListener('load', async () => {
-    try {
-      const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
-      const promptUpdate = (sw) => {
-        waitingSw = sw;
-        $('update-banner').classList.add('show');
+    // Photo studio controls
+    document.getElementById('photoFileInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          photoImg = img;
+          photoZoom = 1; photoPanX = 0; photoPanY = 0;
+          document.getElementById('photoZoomSlider').value = '1';
+          document.getElementById('photoZoomVal').textContent = '1.0×';
+          renderPhotoStudio();
+        };
+        img.src = reader.result;
       };
-      if (reg.waiting) promptUpdate(reg.waiting);
-      reg.addEventListener('updatefound', () => {
-        const newWorker = reg.installing;
-        if (!newWorker) return;
-        newWorker.addEventListener('statechange', () => {
-          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            promptUpdate(newWorker);
-          }
-        });
+      reader.readAsDataURL(file);
+    });
+
+    document.querySelectorAll('#photoModeSwitch .mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        photoMode = btn.dataset.mode;
+        document.querySelectorAll('#photoModeSwitch .mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderPhotoStudio();
       });
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        window.location.reload();
+    });
+    document.getElementById('photoZoomSlider').addEventListener('input', (e) => {
+      photoZoom = Number(e.target.value);
+      document.getElementById('photoZoomVal').textContent = photoZoom.toFixed(1) + '×';
+      renderPhotoStudio();
+    });
+    document.querySelectorAll('#photoGridOpts .chip-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        photoGrid = Number(btn.dataset.grid);
+        document.getElementById('photoGridVal').textContent = `${photoGrid} × ${photoGrid}`;
+        document.querySelectorAll('#photoGridOpts .chip-opt').forEach(b => b.classList.toggle('active', b === btn));
+        renderPhotoStudio();
       });
-    } catch (_) {}
-  });
+    });
+    document.querySelectorAll('#photoColorOpts .chip-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        photoColors = Number(btn.dataset.colors);
+        document.getElementById('photoColorVal').textContent = `${photoColors} цветов`;
+        document.querySelectorAll('#photoColorOpts .chip-opt').forEach(b => b.classList.toggle('active', b === btn));
+        renderPhotoStudio();
+      });
+    });
 
-  $('btn-apply-update').addEventListener('click', () => {
-    if (waitingSw) {
-      waitingSw.postMessage({ type: 'SKIP_WAITING' });
-    }
-  });
-}
+    // Finger drag pan on photo preview
+    const pCanvas = document.getElementById('photoPreviewCanvas');
+    let dragging = false, lx = 0, ly = 0;
+    pCanvas.addEventListener('pointerdown', (e) => { dragging = true; lx = e.clientX; ly = e.clientY; pCanvas.setPointerCapture(e.pointerId); });
+    pCanvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      photoPanX = Math.max(-1, Math.min(1, photoPanX + (e.clientX - lx) / 90));
+      photoPanY = Math.max(-1, Math.min(1, photoPanY + (e.clientY - ly) / 90));
+      lx = e.clientX; ly = e.clientY;
+      renderPhotoStudio();
+    });
+    pCanvas.addEventListener('pointerup', () => { dragging = false; });
 
-// ============================================================================
-// Bootstrap
-// ============================================================================
+    document.getElementById('photoCreateBtn').addEventListener('click', () => {
+      window.LumiyaAudio.unlock();
+      if (!photoPreviewLevel) renderPhotoStudio();
+      const custom = Object.assign({}, photoPreviewLevel, {
+        id: 'photo_' + Date.now(),
+        name: document.getElementById('photoNameInput').value.trim() || `Моё фото #${customLevels.length + 1}`
+      });
+      customLevels.unshift(custom);
+      saveCustomLevels();
+      showToast('Арт добавлен в Галерею');
+      launchLevelWithQuote(custom);
+    });
 
-async function boot() {
-  document.addEventListener(
-    'touchmove',
-    (e) => {
-      if (e.scale && e.scale !== 1) e.preventDefault();
-    },
-    { passive: false }
-  );
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  await storage.init();
-  profile = await storage.load();
-
-  if (
-    window.matchMedia &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
-    Object.keys(profile.completedLevels).length === 0
-  ) {
-    profile.settings.reducedMotion = true;
+    // Settings
+    document.getElementById('toggleSfx').addEventListener('click', () => { state.sfx = !state.sfx; applyThemeAndAudio(); saveState(); });
+    document.getElementById('toggleMusic').addEventListener('click', () => { state.music = !state.music; applyThemeAndAudio(); saveState(); });
+    document.getElementById('toggleHaptic').addEventListener('click', () => { state.haptic = !state.haptic; applyThemeAndAudio(); saveState(); });
+    document.querySelectorAll('#themeSwatches .swatch-btn').forEach(btn => {
+      btn.addEventListener('click', () => { state.theme = btn.dataset.theme; applyThemeAndAudio(); saveState(); });
+    });
+    document.getElementById('gemStyleToggle').addEventListener('click', () => {
+      state.gemStyle = state.gemStyle === 'crystal' ? 'cushion' : 'crystal';
+      applyThemeAndAudio(); saveState();
+    });
+    document.getElementById('openResetModalBtn').addEventListener('click', () => document.getElementById('resetModal').classList.add('open'));
+    document.getElementById('cancelResetBtn').addEventListener('click', () => document.getElementById('resetModal').classList.remove('open'));
+    document.getElementById('confirmResetBtn').addEventListener('click', () => {
+      state.currentLevelId = 1; state.completedIds = []; state.totalGems = 0; state.bolts = 5; state.shuffles = 5;
+      saveState();
+      document.getElementById('resetModal').classList.remove('open');
+      showToast('Прогресс сброшен');
+      showScreen('home');
+    });
   }
 
-  currentTheme = applyTheme(profile.settings.theme);
-  soundEngine.setSettings(profile.settings);
-  syncSettingsUI();
-
-  // Menu & full-screen navigation
-  $('btn-play-current').addEventListener('click', () => {
-    soundEngine.playSoftTap();
-    startLevel(profile.currentLevelId);
-  });
-
-  const openAlbum = () => {
-    soundEngine.playSoftTap();
-    renderAlbumScreen();
-    showScreen('screen-album');
-  };
-  $('btn-open-album').addEventListener('click', openAlbum);
-  $('btn-shelf-all').addEventListener('click', openAlbum);
-
-  $('btn-open-photo').addEventListener('click', () => {
-    soundEngine.playSoftTap();
-    showScreen('screen-photo');
-  });
-
-  const openSettings = () => {
-    soundEngine.playSoftTap();
-    syncSettingsUI();
-    showScreen('screen-settings');
-  };
-  $('btn-open-themes').addEventListener('click', openSettings);
-  $('btn-open-settings').addEventListener('click', openSettings);
-
-  document.querySelectorAll('[data-back-menu]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      soundEngine.playSoftTap();
-      renderMenu();
-      showScreen('screen-menu');
+  // ==================== BOOT ====================
+  window.addEventListener('load', () => {
+    loadState();
+    window.LumiyaGame.init(document.getElementById('gameBoardCanvas'), {
+      onTrayUpdate: renderTrayUI,
+      onProgress: (placed, total) => {
+        const pct = total > 0 ? Math.round((placed / total) * 100) : 0;
+        document.getElementById('playProgressLabel').textContent = `${pct}%`;
+      },
+      onPraise: (info) => {
+        const pill = document.getElementById('comboPill');
+        pill.classList.add('visible');
+        document.getElementById('comboCounter').textContent = String(info.combo);
+        if (info.text) {
+          const el = document.getElementById('praiseText');
+          el.textContent = info.text;
+          el.style.color = info.color;
+          el.classList.remove('pop');
+          el.offsetHeight;
+          el.classList.add('pop');
+        }
+      },
+      onVictory: openVictory
     });
+    applyThemeAndAudio();
+    bindEvents();
+
+    // Register Service Worker for offline PWA
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    runStudioSplash();
   });
-
-  $('btn-game-back').addEventListener('click', () => {
-    soundEngine.playSoftTap();
-    renderMenu();
-    showScreen('screen-menu');
-  });
-
-  $('btn-game-restart').addEventListener('click', () => {
-    if (!activeBoard) return;
-    soundEngine.playSoftTap();
-    startLevel(activeBoard.level.id);
-    showToast('Узор начат заново');
-  });
-
-  $('btn-win-next').addEventListener('click', () => {
-    soundEngine.playSoftTap();
-    closeModal('modal-win');
-    startLevel(profile.currentLevelId);
-  });
-
-  $('btn-win-menu').addEventListener('click', () => {
-    soundEngine.playSoftTap();
-    closeModal('modal-win');
-    renderMenu();
-    showScreen('screen-menu');
-  });
-
-  document.querySelectorAll('[data-album-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeAlbumTab = btn.dataset.albumTab;
-      soundEngine.playSoftTap();
-      renderAlbumScreen();
-    });
-  });
-
-  bindBoosters();
-  bindPhotoStudio();
-  bindSettings();
-  registerServiceWorker();
-
-  runOpeningSequence();
-}
-
-boot();
+})();

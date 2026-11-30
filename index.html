@@ -1,386 +1,397 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="workshop">
+<html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#F2E8D8" />
-  <meta name="apple-mobile-web-app-title" content="Lumiya" />
-  <title>Lumiya — Мозаика для души</title>
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./css/styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#F8F2E9">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Lumiya">
+  <title>Lumiya — Мозаика самоцветов</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
-  <!-- Safe Update Banner -->
-  <div id="update-banner" class="update-banner" role="status">
-    <span>Вышла новая версия Lumiya</span>
-    <button id="btn-apply-update" type="button">Обновить</button>
-  </div>
+<div id="app">
 
-  <!-- 1. Studio Splash Screen ("Россыпь бусин") -->
-  <section id="screen-splash" class="screen active" aria-label="Xensee Studio">
-    <div class="splash-wrap">
-      <div class="splash-beads-arc" aria-hidden="true">
-        <span class="splash-bead"></span>
-        <span class="splash-bead"></span>
-        <span class="splash-bead"></span>
-        <span class="splash-bead"></span>
+  <!-- 1. XENSEE STUDIO SPLASH -->
+  <section class="screen active" id="screen-studio">
+    <div class="splash-stage" id="studioSplashTap">
+      <canvas class="splash-bg-canvas" id="studioBgCanvas"></canvas>
+      <div class="splash-content">
+        <canvas id="studioLogoCanvas" width="276" height="86"></canvas>
+        <div class="studio-badge-pill">STUDIO</div>
+        <div class="dedication-pill">
+          <svg class="heart-pulse" width="15" height="15" viewBox="0 0 24 24" fill="none">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="#F43F5E"/>
+            <path d="M7.5 5.8C6 5.8 5 7 5 8.5c0 .7.2 1.3.5 1.9" stroke="#FFD6E0" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span>Сделано эксклюзивно для Машули</span>
+        </div>
       </div>
-      <h1 class="studio-title serif">Xensee Studio</h1>
-      <p class="studio-dedication">Разработано специально для Машули</p>
+      <div class="splash-loader">
+        <div class="loader-track"><div class="loader-fill" id="studioLoaderFill"></div></div>
+        <div class="loader-text">XENSEE STUDIO</div>
+      </div>
     </div>
   </section>
 
-  <!-- 2. Quote & Loading Screen ("Нить бусин") -->
-  <section id="screen-quote" class="screen" aria-label="Цитата дня">
-    <div class="quote-frame">
-      <p id="quote-text" class="quote-text serif"></p>
-      <div id="quote-beads" class="bead-thread" aria-hidden="true">
-        <span class="load-bead"></span>
-        <span class="load-bead"></span>
-        <span class="load-bead alt"></span>
-        <span class="load-bead"></span>
-        <span class="load-bead alt"></span>
-        <span class="load-bead"></span>
-        <span class="load-bead"></span>
+  <!-- 2. LUMIYA TITLE SPLASH (BUSYA ICON) -->
+  <section class="screen" id="screen-title">
+    <div class="title-splash" id="titleSplashTap">
+      <canvas class="splash-bg-canvas" id="titleBgCanvas"></canvas>
+      <div class="splash-content">
+        <img src="./icons/busya-logo.jpg" alt="Lumiya" class="busya-hero-icon">
+        <div class="lumiya-title">Lumiya</div>
+        <div class="lumiya-sub">Мозаика самоцветов</div>
+      </div>
+      <div class="splash-loader">
+        <div class="loader-track"><div class="loader-fill" id="titleLoaderFill"></div></div>
+        <div class="loader-text">Открываем шкатулку…</div>
       </div>
     </div>
-    <div class="quote-footer">Xensee Studio</div>
   </section>
 
-  <!-- 3. Redesigned Main Menu ("Стол мастера") -->
-  <section id="screen-menu" class="screen" aria-label="Стол мастера">
-    <header class="menu-header">
-      <div class="menu-brand">
-        <span class="brand-kicker">LUMIYA</span>
-        <div class="chapter-row">
-          <h2 id="menu-chapter-roman" class="chapter-roman serif">ГЛАВА I</h2>
-          <span class="chapter-dot" aria-hidden="true"></span>
-          <p id="menu-chapter-title" class="chapter-subtitle">Тихие вечера</p>
-        </div>
+  <!-- 3. QUOTE LOADING SCREEN -->
+  <section class="screen" id="screen-quote">
+    <div class="quote-stage" id="quoteSplashTap">
+      <div class="quote-gem-box stagger-1">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+          <path d="M18 3L31 14.5L18 33L5 14.5L18 3Z" fill="url(#qGemGrad)"/>
+          <path d="M18 3L24 14.5L18 33L12 14.5L18 3Z" fill="rgba(255,255,255,0.34)"/>
+          <path d="M5 14.5H31" stroke="rgba(255,255,255,0.5)" stroke-width="1.4"/>
+          <defs><linearGradient id="qGemGrad" x1="5" y1="3" x2="31" y2="33" gradientUnits="userSpaceOnUse"><stop stop-color="#FF9A56"/><stop offset="0.52" stop-color="#EC4899"/><stop offset="1" stop-color="#60A5FA"/></linearGradient></defs>
+        </svg>
       </div>
-      <div class="menu-header-actions">
-        <span id="menu-progress-pill" class="progress-pill">0 / 20</span>
-        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Настройки">
-          <svg viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="3.2" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.2.09.42.13.64.13H21a2 2 0 1 1 0 4h-.09c-.66 0-1.26.39-1.51 1Z" />
+      <div class="quote-card stagger-2">
+        <div class="quote-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#F0622D">
+            <path d="M10 7H6a4 4 0 0 0-4 4v6h6v-6H5a1 1 0 0 1 1-1h4V7zm11 0h-4a4 4 0 0 0-4 4v6h6v-6h-3a1 1 0 0 1 1-1h4V7z"/>
           </svg>
-        </button>
+        </div>
+        <p class="quote-text" id="quoteText"></p>
+        <div class="quote-divider"></div>
+        <div class="quote-author" id="quoteAuthor"></div>
       </div>
-    </header>
+      <div class="stagger-3" style="display:flex;flex-direction:column;align-items:center;">
+        <div class="quote-next-level" id="quoteLevelLabel">Подготовка уровня…</div>
+        <div class="loader-track" style="width:180px;"><div class="loader-fill" id="quoteLoaderFill"></div></div>
+      </div>
+    </div>
+  </section>
 
-    <!-- 10-bead progress thread -->
-    <div id="chapter-beads" class="chapter-beads" aria-label="Прогресс главы"></div>
-
-    <!-- Sculpted Centerpiece Showcase Easel -->
-    <div class="easel-wrap">
-      <div class="easel-card">
-        <div class="easel-meta-bar">
-          <span id="easel-level-tag" class="easel-level-tag">Узор 1</span>
-          <span id="easel-milestone-badge" class="easel-milestone-badge hidden">Особый узор</span>
-        </div>
-        <div class="easel-canvas-frame">
-          <canvas id="easel-preview" width="192" height="192"></canvas>
-        </div>
-        <div id="easel-art-name" class="easel-art-name serif">Вертушка</div>
-        <button id="btn-play-current" class="primary-pill" type="button">
-          <svg class="pill-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <polygon points="7,5 19,12 7,19" fill="currentColor" stroke="none" />
+  <!-- 4. HOME SCREEN -->
+  <section class="screen" id="screen-home">
+    <div class="top-bar stagger-1">
+      <div class="brand-wordmark">
+        <img src="./icons/busya-logo.jpg" alt="" class="brand-mini-icon">
+        <span>Lumiya</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="gem-pill">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L21 9.5L12 22L3 9.5L12 2Z" fill="url(#homeGemGrad)"/>
+            <defs><linearGradient id="homeGemGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="0.5" stop-color="#C084FC"/><stop offset="1" stop-color="#FB7185"/></linearGradient></defs>
           </svg>
-          <span id="btn-play-label">Продолжить · 1</span>
+          <span id="totalGemsLabel">0</span>
+        </div>
+        <button class="icon-circle-btn" id="homeSettingsBtn" aria-label="Настройки">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
         </button>
       </div>
     </div>
 
-    <!-- Completed Miniatures Shelf -->
-    <div class="shelf-section">
-      <div class="shelf-head">
-        <span class="shelf-caption">Недавние работы</span>
-        <button id="btn-shelf-all" class="shelf-link" type="button">Весь альбом</button>
+    <div class="home-body">
+      <div class="hero-art-card stagger-2">
+        <div class="hero-card-meta">
+          <span class="chapter-tag" id="homeChapterTag">Глава 1</span>
+          <span class="grid-tag" id="homeGridTag">14 × 14</span>
+        </div>
+        <div class="home-canvas-wrap">
+          <canvas id="homePreviewCanvas" width="184" height="184"></canvas>
+        </div>
+        <div class="level-title-row">
+          <h2 id="homeLevelTitle">Уровень 1</h2>
+          <p>Спокойный ритм • Без таймера и рекламы</p>
+        </div>
+        <div class="chapter-progress">
+          <div class="chapter-progress-head">
+            <span>Прогресс главы</span>
+            <span id="homeChapterProgressText">0 / 5</span>
+          </div>
+          <div class="seg-bar" id="homeSegBar"></div>
+        </div>
       </div>
-      <div id="shelf-row" class="shelf-row"></div>
-      <div class="shelf-ledge" aria-hidden="true"></div>
+
+      <button class="btn-3d-primary stagger-3" id="homePlayBtn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 5.2v13.6l11.2-6.8L7.5 5.2z"/></svg>
+        <span id="homePlayLabel">Играть</span>
+      </button>
     </div>
 
-    <!-- Sculpted Bottom Dock -->
-    <nav class="bottom-dock" aria-label="Навигация">
-      <button id="btn-open-album" class="dock-btn" type="button">
-        <svg viewBox="0 0 24 24">
-          <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
-          <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
-          <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
-          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
-        </svg>
-        <span>Альбом</span>
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-goto="home">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        <span>Главная</span>
       </button>
-      <button id="btn-open-photo" class="dock-btn" type="button">
-        <svg viewBox="0 0 24 24">
-          <path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Z" />
-          <circle cx="12" cy="12.5" r="3.2" />
-        </svg>
-        <span>Из фото</span>
+      <button class="nav-item" data-goto="gallery">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        <span>Галерея</span>
       </button>
-      <button id="btn-open-themes" class="dock-btn" type="button">
-        <svg viewBox="0 0 24 24">
-          <path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 1.6-3.9 2.2 2.2 0 0 1 1.5-3.8H18a3 3 0 0 0 3-3A7.5 7.5 0 0 0 12 3Z" />
-          <circle cx="8" cy="10" r="1" />
-          <circle cx="12" cy="7.5" r="1" />
-          <circle cx="16" cy="10" r="1" />
-        </svg>
-        <span>Темы</span>
+      <button class="nav-item" data-goto="photo">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-6 6-3-3-4 4"/></svg>
+        <span>Своё фото</span>
       </button>
     </nav>
   </section>
 
-  <!-- 4. Game Screen -->
-  <section id="screen-game" class="screen" aria-label="Игровое поле">
-    <header class="game-topbar">
-      <button id="btn-game-back" class="icon-btn" type="button" aria-label="В меню">
-        <svg viewBox="0 0 24 24">
-          <path d="M15 18l-6-6 6-6" />
-        </svg>
+  <!-- 5. GAMEPLAY SCREEN -->
+  <section class="screen" id="screen-play">
+    <div class="play-header">
+      <button class="back-pill-btn" id="playBackBtn" aria-label="Назад">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
-      <div class="game-title-wrap">
-        <div id="game-level-name" class="game-level-name">Уровень 1 · Вертушка</div>
-        <div class="game-progress-track">
-          <div id="game-progress-fill" class="game-progress-fill"></div>
-        </div>
+      <div>
+        <div class="play-level-label" id="playLevelTitle">Уровень 1</div>
+        <div class="play-sub-progress" id="playProgressLabel">0%</div>
       </div>
-      <button id="btn-game-restart" class="icon-btn" type="button" aria-label="Начать заново">
-        <svg viewBox="0 0 24 24">
-          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-          <path d="M3 3v5h5" />
-        </svg>
+      <button class="icon-circle-btn" id="playSettingsBtn" aria-label="Настройки">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
-    </header>
-
-    <div id="canvas-stage" class="canvas-stage">
-      <canvas id="canvas-static"></canvas>
-      <canvas id="canvas-fx"></canvas>
     </div>
 
-    <div class="booster-bar" aria-label="Помощники">
-      <button id="btn-boost-undo" class="booster-btn" type="button">
-        <span id="cnt-undo" class="booster-count">5</span>
-        <svg viewBox="0 0 24 24">
-          <path d="M9 14L4 9l5-5" />
-          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+    <div class="praise-zone">
+      <div class="combo-pill" id="comboPill">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L21 9.5L12 22L3 9.5L12 2Z" fill="url(#playGemGrad)"/>
+          <defs><linearGradient id="playGemGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="0.5" stop-color="#C084FC"/><stop offset="1" stop-color="#FB7185"/></linearGradient></defs>
         </svg>
-        <span class="booster-label">Отмена</span>
+        <span id="comboCounter">0</span>
+      </div>
+      <div class="praise-capsule" id="praiseText"></div>
+    </div>
+
+    <div class="board-area">
+      <canvas id="gameBoardCanvas" width="320" height="320"></canvas>
+    </div>
+
+    <div class="tray-hint-bar" id="trayHint">Нажми на группу 3D-бусин, чтобы убрать их в ряды</div>
+    <div class="tray-box">
+      <div class="tray-grid" id="trayGrid"></div>
+    </div>
+
+    <div class="boosters-row">
+      <button class="booster-btn" id="boosterBoltBtn" aria-label="Молния">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="#F59E0B"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+        <span class="booster-badge" id="boltCountBadge">5</span>
       </button>
-      <button id="btn-boost-hint" class="booster-btn" type="button">
-        <span id="cnt-hint" class="booster-count">3</span>
-        <svg viewBox="0 0 24 24">
-          <path d="M9 18h6" />
-          <path d="M10 22h4" />
-          <path d="M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2Z" />
-        </svg>
-        <span class="booster-label">Подсказка</span>
-      </button>
-      <button id="btn-boost-row" class="booster-btn" type="button">
-        <span id="cnt-row" class="booster-count">3</span>
-        <svg viewBox="0 0 24 24">
-          <rect x="3" y="6" width="18" height="12" rx="3" />
-          <path d="M12 9v6" />
-          <path d="M9 12h6" />
-        </svg>
-        <span class="booster-label">Доп. ряд</span>
-      </button>
-      <button id="btn-boost-tidy" class="booster-btn" type="button">
-        <span id="cnt-tidy" class="booster-count">3</span>
-        <svg viewBox="0 0 24 24">
-          <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3Z" />
-          <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" />
-        </svg>
-        <span class="booster-label">Авто</span>
+      <button class="booster-btn" id="boosterShuffleBtn" aria-label="Перемешать">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M21 21v-5h-5"/></svg>
+        <span class="booster-badge" id="shuffleCountBadge">5</span>
       </button>
     </div>
   </section>
 
-  <!-- 5. Full-Screen Album Screen -->
-  <section id="screen-album" class="screen subscreen" aria-label="Альбом мозаик">
-    <header class="subscreen-header">
-      <button class="icon-btn" data-back-menu type="button" aria-label="Назад">
-        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
-      </button>
-      <h2 class="subscreen-title serif">Альбом мозаик</h2>
-      <span class="header-spacer" aria-hidden="true"></span>
-    </header>
-
-    <div class="subscreen-body">
-      <div class="tab-pills">
-        <button class="tab-pill active" data-album-tab="1" type="button">Глава I</button>
-        <button class="tab-pill" data-album-tab="2" type="button">Глава II</button>
-        <button class="tab-pill" data-album-tab="custom" type="button">Мои фото</button>
-      </div>
-      <div id="album-grid" class="album-grid"></div>
-    </div>
-  </section>
-
-  <!-- 6. Full-Screen Photo Studio Screen -->
-  <section id="screen-photo" class="screen subscreen" aria-label="Мозаика из фото">
-    <header class="subscreen-header">
-      <button class="icon-btn" data-back-menu type="button" aria-label="Назад">
-        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
-      </button>
-      <h2 class="subscreen-title serif">Мозаика из фото</h2>
-      <span class="header-spacer" aria-hidden="true"></span>
-    </header>
-
-    <div class="subscreen-body photo-body">
-      <input id="photo-file-input" type="file" accept="image/*" class="hidden" />
-      <div id="photo-drop" class="photo-drop">
-        <div id="photo-stage-wrap" class="photo-stage-wrap hidden">
-          <canvas id="photo-preview-canvas" width="252" height="252"></canvas>
-          <p class="photo-drag-hint">Потяни пальцем, чтобы выровнять кадр</p>
+  <!-- 6. VICTORY SCREEN -->
+  <section class="screen" id="screen-victory">
+    <div class="victory-body">
+      <canvas id="confettiCanvas"></canvas>
+      <div class="victory-inner">
+        <div class="stagger-1">
+          <div class="victory-heading">Великолепно!</div>
+          <div class="victory-gems-count" id="victoryGemsLabel">Самоцветы: +0</div>
         </div>
-        <div id="photo-placeholder-text" class="photo-placeholder-text">
-          Выбери портрет, питомца или пейзаж — мы аккуратно соберём из него чёткую ювелирную мозаику
-        </div>
-        <button id="btn-choose-photo" class="secondary-pill" type="button">Выбрать фотографию</button>
-      </div>
-
-      <div id="photo-zoom-row" class="photo-zoom-card hidden">
-        <div class="photo-zoom-head">
-          <span>Приближение кадра</span>
-          <span id="photo-zoom-val" class="zoom-val">1.0×</span>
-        </div>
-        <input id="photo-zoom-slider" class="zoom-slider" type="range" min="1" max="3" step="0.05" value="1" />
-      </div>
-
-      <div class="photo-controls">
-        <div class="photo-control-row">
-          <span>Детализация</span>
-          <div class="chip-group" data-photo-grid>
-            <button class="chip" data-val="20" type="button">20×20</button>
-            <button class="chip active" data-val="28" type="button">28×28</button>
-            <button class="chip" data-val="36" type="button">36×36</button>
-          </div>
-        </div>
-        <div class="photo-control-row">
-          <span>Оттенков</span>
-          <div class="chip-group" data-photo-colors>
-            <button class="chip" data-val="8" type="button">8</button>
-            <button class="chip active" data-val="10" type="button">10</button>
-            <button class="chip" data-val="12" type="button">12</button>
-          </div>
-        </div>
-      </div>
-
-      <button id="btn-start-photo-level" class="primary-pill hidden" type="button">Сохранить и собрать</button>
-    </div>
-  </section>
-
-  <!-- 7. Full-Screen Settings & Themes Screen -->
-  <section id="screen-settings" class="screen subscreen" aria-label="Оформление и звук">
-    <header class="subscreen-header">
-      <button class="icon-btn" data-back-menu type="button" aria-label="Назад">
-        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" /></svg>
-      </button>
-      <h2 class="subscreen-title serif">Оформление и звук</h2>
-      <span class="header-spacer" aria-hidden="true"></span>
-    </header>
-
-    <div class="subscreen-body">
-      <div class="setting-section">
-        <p class="setting-section-title">Тема</p>
-        <div class="theme-cards">
-          <button class="theme-card active" data-set-theme="workshop" type="button">
-            <span class="theme-swatch" style="background: linear-gradient(135deg, #F2E8D8 50%, #C4623B 50%);"></span>
-            <span>Тёплая мастерская</span>
-          </button>
-          <button class="theme-card" data-set-theme="crystal" type="button">
-            <span class="theme-swatch" style="background: linear-gradient(135deg, #E4ECF7 50%, #3B78D8 50%);"></span>
-            <span>Светлый хрусталь</span>
-          </button>
-          <button class="theme-card" data-set-theme="velvet" type="button">
-            <span class="theme-swatch" style="background: linear-gradient(135deg, #110D1C 50%, #E5B96F 50%);"></span>
-            <span>Вечерний бархат</span>
+        <div class="victory-card stagger-2">
+          <canvas id="victoryCanvas" width="220" height="220"></canvas>
+          <div style="font-size:16px;font-weight:800;" id="victoryArtName"></div>
+          <button class="replay-chip" id="replayMosaicBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Повторить сборку мозаики</span>
           </button>
         </div>
-      </div>
-
-      <div class="setting-section">
-        <p class="setting-section-title">Огранка самоцветов</p>
-        <div class="cut-cards">
-          <button class="cut-card active" data-set-cut="cabochon" type="button">Глянцевая подушечка</button>
-          <button class="cut-card" data-set-cut="crystal" type="button">Гранёный самоцвет</button>
-        </div>
-      </div>
-
-      <div class="setting-section">
-        <p class="setting-section-title">Звук и отклик</p>
-        <div class="toggle-card">
-          <div class="toggle-row">
-            <div class="toggle-label">
-              <span>Звуки бусин</span>
-              <span class="toggle-sub">Хрустальные переливы при сборке</span>
-            </div>
-            <button id="toggle-sound" class="switch-btn on" type="button" aria-label="Звуки бусин"></button>
-          </div>
-          <div class="toggle-row">
-            <div class="toggle-label">
-              <span>Спокойная мелодия</span>
-              <span class="toggle-sub">Мягкое фоновое пианино и калимба</span>
-            </div>
-            <button id="toggle-music" class="switch-btn on" type="button" aria-label="Спокойная мелодия"></button>
-          </div>
-          <div class="toggle-row">
-            <div class="toggle-label">
-              <span>Звук в беззвучном режиме</span>
-              <span class="toggle-sub">Для iPhone (может ставить на паузу фоновую музыку)</span>
-            </div>
-            <button id="toggle-silent-audio" class="switch-btn" type="button" aria-label="Звук в беззвучном режиме"></button>
-          </div>
-          <div class="toggle-row">
-            <div class="toggle-label">
-              <span>Мягкий отклик</span>
-              <span class="toggle-sub">Лёгкая вибрация при перелёте бусин</span>
-            </div>
-            <button id="toggle-haptics" class="switch-btn on" type="button" aria-label="Мягкий отклик"></button>
-          </div>
-          <div class="toggle-row">
-            <div class="toggle-label">
-              <span>Спокойная анимация</span>
-              <span class="toggle-sub">Убирает перелёты и искры</span>
-            </div>
-            <button id="toggle-reduced-motion" class="switch-btn" type="button" aria-label="Спокойная анимация"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="setting-section">
-        <p class="setting-section-title">Резервная копия прогресса</p>
-        <div class="backup-row">
-          <button id="btn-export-backup" class="secondary-pill" type="button">Сохранить копию</button>
-          <button id="btn-import-backup" class="secondary-pill" type="button">Восстановить</button>
-        </div>
-        <input id="backup-file-input" type="file" accept="application/json" class="hidden" />
+        <button class="btn-3d-primary stagger-3" id="victoryNextBtn">Следующий уровень</button>
       </div>
     </div>
   </section>
 
-  <!-- Modal: Victory (Zero backdrop-filter for 120 FPS smoothness) -->
-  <div id="modal-win" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-sheet win-sheet">
-      <h3 class="modal-title serif">Картина собрана</h3>
-      <div class="win-preview-frame">
-        <canvas id="win-preview" width="160" height="160"></canvas>
+  <!-- 7. GALLERY -->
+  <section class="screen" id="screen-gallery">
+    <div class="top-bar">
+      <div class="brand-wordmark" style="font-size:20px;">Галерея</div>
+      <div class="gem-pill"><span id="galleryCountLabel">0 / 15</span></div>
+    </div>
+    <div class="gallery-body">
+      <div class="filter-pills" id="galleryFilters">
+        <button class="filter-pill active" data-filter="all">Все</button>
+        <button class="filter-pill" data-filter="done">Собранные</button>
+        <button class="filter-pill" data-filter="photo">Мои фото</button>
       </div>
-      <div id="win-level-title" class="win-level-title serif"></div>
-      <div id="win-reward-pill" class="win-reward-pill">+1 к помощнику</div>
-      <div class="win-actions">
-        <button id="btn-win-next" class="primary-pill" type="button">Следующий узор</button>
-        <button id="btn-win-menu" class="secondary-pill" type="button">На стол мастера</button>
+      <div class="album-grid" id="albumGrid"></div>
+    </div>
+    <nav class="bottom-nav">
+      <button class="nav-item" data-goto="home">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        <span>Главная</span>
+      </button>
+      <button class="nav-item active" data-goto="gallery">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        <span>Галерея</span>
+      </button>
+      <button class="nav-item" data-goto="photo">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-6 6-3-3-4 4"/></svg>
+        <span>Своё фото</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- 8. PHOTO STUDIO -->
+  <section class="screen" id="screen-photo">
+    <div class="top-bar">
+      <div class="brand-wordmark" style="font-size:20px;">Своё фото</div>
+      <span class="chapter-tag">Умная палитра</span>
+    </div>
+    <div class="photo-body">
+      <div class="photo-preview-card stagger-1">
+        <canvas id="photoPreviewCanvas" width="210" height="210"></canvas>
+        <div class="photo-upload-row">
+          <label class="upload-btn" for="photoFileInput">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Выбрать фото</span>
+          </label>
+          <input type="file" id="photoFileInput" accept="image/*" style="display:none;">
+        </div>
+        <div class="mode-switch" id="photoModeSwitch">
+          <button class="mode-btn active" data-mode="pixel">Мозаика</button>
+          <button class="mode-btn" data-mode="orig">Исходное фото</button>
+        </div>
+      </div>
+
+      <div class="opt-row stagger-2">
+        <div class="opt-row-head"><span>Приближение (двигай фото пальцем)</span><span id="photoZoomVal">1.0×</span></div>
+        <input type="range" class="photo-slider" id="photoZoomSlider" min="1" max="2.6" step="0.05" value="1">
+      </div>
+
+      <div class="opt-row stagger-2">
+        <div class="opt-row-head"><span>Детализация сетки</span><span id="photoGridVal">24 × 24</span></div>
+        <div class="chip-group" id="photoGridOpts">
+          <button class="chip-opt" data-grid="18">18 × 18</button>
+          <button class="chip-opt active" data-grid="24">24 × 24</button>
+          <button class="chip-opt" data-grid="32">32 × 32</button>
+        </div>
+      </div>
+
+      <div class="opt-row stagger-2">
+        <div class="opt-row-head"><span>Оттенки палитры</span><span id="photoColorVal">8 цветов</span></div>
+        <div class="chip-group" id="photoColorOpts">
+          <button class="chip-opt" data-colors="6">6</button>
+          <button class="chip-opt active" data-colors="8">8</button>
+          <button class="chip-opt" data-colors="10">10</button>
+          <button class="chip-opt" data-colors="12">12</button>
+        </div>
+      </div>
+
+      <input type="text" class="photo-name-input" id="photoNameInput" placeholder="Название арта (например, Наш закат)" maxlength="32">
+
+      <button class="btn-3d-primary stagger-3" id="photoCreateBtn" style="padding:13px 18px;font-size:15.5px;">Создать уровень и играть</button>
+    </div>
+    <nav class="bottom-nav">
+      <button class="nav-item" data-goto="home">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        <span>Главная</span>
+      </button>
+      <button class="nav-item" data-goto="gallery">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        <span>Галерея</span>
+      </button>
+      <button class="nav-item active" data-goto="photo">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-6 6-3-3-4 4"/></svg>
+        <span>Своё фото</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- 9. SETTINGS -->
+  <section class="screen" id="screen-settings">
+    <div class="top-bar">
+      <button class="back-pill-btn" id="settingsBackBtn" aria-label="Назад">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      </button>
+      <div class="play-level-label">Настройки</div>
+      <div style="width:42px;"></div>
+    </div>
+    <div class="settings-body">
+      <div class="setting-group stagger-1">
+        <div class="setting-row">
+          <div class="setting-info"><strong>Звуки бусин и серий</strong><span>Перезвон каскада и похвалы</span></div>
+          <button class="toggle-pill on" id="toggleSfx" aria-label="Звуки"></button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info"><strong>Фоновая музыка</strong><span>Спокойное пианино и калимба</span></div>
+          <button class="toggle-pill on" id="toggleMusic" aria-label="Музыка"></button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info"><strong>Вибрация и отклик</strong><span>Тактильность при каждом ходе</span></div>
+          <button class="toggle-pill on" id="toggleHaptic" aria-label="Вибрация"></button>
+        </div>
+      </div>
+
+      <div class="setting-group stagger-2" style="padding-bottom:12px;">
+        <div class="setting-row" style="border:none;padding-bottom:4px;">
+          <div class="setting-info"><strong>Тема оформления</strong><span>Меняет атмосферу всей игры</span></div>
+        </div>
+        <div class="theme-swatches" id="themeSwatches">
+          <button class="swatch-btn active" data-theme="ceramic">
+            <span class="swatch-dot" style="background:#F8F2E9;"></span>
+            <span>Керамика</span>
+          </button>
+          <button class="swatch-btn" data-theme="parchment">
+            <span class="swatch-dot" style="background:#EFE2C8;"></span>
+            <span>Пергамент</span>
+          </button>
+          <button class="swatch-btn" data-theme="velvet">
+            <span class="swatch-dot" style="background:#171A26;"></span>
+            <span>Бархат</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-group stagger-3">
+        <div class="setting-row">
+          <div class="setting-info"><strong>Стиль 3D-бусин</strong><span>Гранёный кристалл или подушка</span></div>
+          <button class="chip-opt active" id="gemStyleToggle" style="flex:0 0 auto;padding:7px 14px;">Кристалл</button>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info"><strong>Сбросить прогресс</strong><span>Начать прохождение с первого уровня</span></div>
+          <button class="chip-opt" id="openResetModalBtn" style="flex:0 0 auto;padding:7px 12px;color:#DC2626;">Сброс</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toastEl"></div>
+
+  <!-- Custom In-App Reset Modal -->
+  <div class="modal-backdrop" id="resetModal">
+    <div class="modal-box">
+      <div style="font-size:17px;font-weight:850;">Сбросить прогресс?</div>
+      <div style="font-size:13px;color:var(--ink-muted);line-height:1.45;">Пройденные уровни и счётчик самоцветов обнулятся, но ваши фото-арты останутся в галерее.</div>
+      <div class="modal-actions">
+        <button class="modal-btn" id="cancelResetBtn">Отмена</button>
+        <button class="modal-btn danger" id="confirmResetBtn">Сбросить</button>
       </div>
     </div>
   </div>
 
-  <!-- Toast -->
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
 
-  <script type="module" src="./js/app.js"></script>
+<script src="./js/levels.js"></script>
+<script src="./js/audio.js"></script>
+<script src="./js/photo.js"></script>
+<script src="./js/game.js"></script>
+<script src="./js/app.js"></script>
 </body>
 </html>
